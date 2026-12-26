@@ -134,7 +134,7 @@ export function scoreParts(found: Found, totalPages: number, partial: boolean): 
   return { score: Math.round(Math.max(0, Math.min(ceiling, 100 - Object.values(taken).reduce((a, b) => a + b, 0)))), taken, ceiling };
 }
 /** The health of a crawl, 0 to 100. `partial`: links were not followed over the whole site, so orphans and depth are not known. */
-export const siteScore = (found: Found, totalPages: number, partial: boolean): number => scoreParts(found, totalPages, partial).score;
+export const siteScore = (found: Found, totalPages: number, partial = false): number => scoreParts(found, totalPages, partial).score;
 
 /** What a page shows under a check: the fact that put it there. */
 export function detail(key: string, p: PageRecord): string {

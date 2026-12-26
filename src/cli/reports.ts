@@ -63,7 +63,7 @@ export function errorsData(m: Meta) {
 function scoreLine(d: ReturnType<typeof errorsData>): string {
   const lost = Object.entries(d.score_taken).filter(([, n]) => n >= 0.5).sort((a, b) => b[1] - a[1]), capped = d.score_ceiling < 100 - Object.values(d.score_taken).reduce((a, b) => a + b, 0);
   const why = capped ? `only ${Math.floor(d.score_ceiling)}% of the pages could be read` : lost.map(([k, n]) => `${k} -${Math.round(n)}`).join(", ");
-  return `  ${d.scope ? "Score (sample)" : "Score"}: ${blue(String(d.score))} of 100${why ? dim(`   ${why}`) : ""}`;
+  return `  ${d.scope ? "Score (sample)" : "Score"}: ${blue(String(d.score))}/100${why ? dim(`   ${why}`) : ""}`;
 }
 export function showErrors(m: Meta) {
   const d = errorsData(m), b = d.checks[0]!, rest = d.checks.slice(1), L: string[] = ["", scoreLine(d), ""];

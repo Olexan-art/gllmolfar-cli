@@ -1,7 +1,7 @@
 {
   "name": "gllmolfar",
   "version": "0.2.2",
-  "description": "Free open-source SEO crawler for the terminal: errors, smart scan of large sites, internal PageRank, and topics and look-alike pages by embeddings computed on your own computer. No account.",
+  "description": "Free, open-source CLI alternative to Screaming Frog for technical SEO and AI search (GEO) audits: no 500-URL cap, no account, no Java. Smart scan of large sites, internal PageRank, look-alike pages by local embeddings, MCP for agents.",
   "license": "Apache-2.0",
   "author": "Olexan-art",
   "type": "module",
@@ -40,6 +40,9 @@
     "broken-links",
     "mcp",
     "robots-txt",
+    "screaming-frog-alternative",
+    "geo",
+    "ai-search",
     "seo-agent",
     "claude-code",
     "codex",

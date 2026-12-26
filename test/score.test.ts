@@ -52,13 +52,13 @@ test("a crawl: the same score on the screen, in --json, in --fail-on and in --si
   try {
     assert.equal((await run(["crawl", s.url, "--quiet"], h)).code, 0);
     const d = await json("errors"); assert.ok(d.score > 40 && d.score < 80, String(d.score)); assert.equal(d.scope, null); assert.ok(d.score_taken.critical > 20);
-    assert.match((await run(["errors"], h)).out, new RegExp(`Score: ${d.score} of 100 +critical -`));
+    assert.match((await run(["errors"], h)).out, new RegExp(`Score: ${d.score}/100 +critical -`));
     const low = await run(["crawl", s.url, "--quiet", "--fresh", "--fail-on", `score:${d.score + 1}`], h); assert.equal(low.code, 2); assert.match(low.err, new RegExp(`score: ${d.score}, lower than ${d.score + 1}`));
     assert.equal((await run(["crawl", s.url, "--quiet", "--fresh", "--fail-on", `score:${d.score}`], h)).code, 0);
     assert.deepEqual((await json("errors", "--since", "last")).score, { before: d.score, now: d.score, change: 0, sample: false, left_out: [] });
     assert.match((await run(["errors", "--since", "last"], h)).out, new RegExp(`Score: ${d.score} -> ${d.score} \\(0\\)`));
     const part = JSON.parse((await run(["crawl", s.url, "--json", "--fresh", "--max", "6", "--fail-on", "score:100"], h)).out); assert.equal(part.failed_on[0].key, "score"); assert.equal(part.failed_on[0].below, 100);
-    assert.match((await run(["errors"], h)).out, /Score \(sample\): \d+ of 100/);
+    assert.match((await run(["errors"], h)).out, /Score \(sample\): \d+\/100/);
     const d2 = await json("errors", "--since", "last"); assert.equal(d2.score.sample, true); assert.deepEqual(d2.score.left_out, ["orphans", "deep"]); assert.equal(d2.score.change, d2.score.now - d2.score.before);
   } finally { await s.close(); }
 });

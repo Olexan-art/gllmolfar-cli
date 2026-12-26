@@ -2,7 +2,7 @@
 
 <img alt="GLL MOLFAR in blue pixels" src="https://raw.githubusercontent.com/Olexan-art/gllmolfar-cli/main/docs/logo.gif">
 
-**A free, open-source SEO crawler for the terminal.** It reads a website, says what is wrong with it, shows how link weight flows, and groups the pages by what they say with a small model on your own computer. No account, no key.
+**A free, open-source alternative to Screaming Frog for the command line: no 500-URL cap, no account, no Java.** It audits a site for technical SEO and AI search (GEO): what is broken or slow, which pages reach AI crawlers empty, where link weight goes, and which pages say the same thing.
 
 [![ci](https://github.com/Olexan-art/gllmolfar-cli/actions/workflows/ci.yml/badge.svg)](https://github.com/Olexan-art/gllmolfar-cli/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/gllmolfar)](https://www.npmjs.com/package/gllmolfar)
@@ -18,23 +18,23 @@ gllmolfar
 
 The first run asks what you need and installs only that.
 
-**Ask your agent.** Run `gllmolfar connect` once, then ask Claude Code, Codex or Hermes:
-
-- "Crawl example.com. What are the three things to fix first, and on which pages?"
-- "Which pages link to broken pages, so that I can repair the links?"
-- "What got better and what got worse since the last crawl?"
-- "Which pages say the same thing, and which one should stay?"
-- "Which important pages get too little link weight?"
-
 **Why GLLmolfar CLI**
 
-- Installs in a second or two: 3 packages, 0 vulnerabilities in `npm audit`.
-- No account, no key, no telemetry.
-- A smart scan for large sites, internal PageRank, and topics by a model on your own computer.
-- Works over SSH, as an MCP server, and as a [free skill for agents](https://github.com/Olexan-art/gllmolfar-cli-skill).
+- **Installs in a second or two.** 3 packages, 0 vulnerabilities in `npm audit`; no Playwright, no browser to download, nothing to compile.
+- **Local and private.** No account, no key, no telemetry. Crawls and page texts stay on your computer, unless you choose OpenRouter yourself.
+- **Built for scale.** `--smart` samples sites of 100,000 pages and more; internal PageRank; topics by a small model on your own processor.
+- **Works everywhere.** CI, a server over SSH (`--on`), any agent over MCP, and a [free Agent Skill](https://github.com/Olexan-art/gllmolfar-cli-skill).
 
-Need JavaScript rendering, Search Console, a board of changes or deeper SEO models?
-They are in [GLLmolfar Desktop](https://www.getlooploop.com/gllmolfar), a separate program. This one does not need it.
+**Ask your AI agent.** Run `gllmolfar connect` once, then ask Claude Code, Codex or Hermes:
+
+- "Crawl example.com and tell me what to fix first."
+- "Which sections are slowing the site down?"
+- "Where does internal link weight go?"
+- "Which pages say the same thing?"
+- "I deployed the fixes. Prove they are gone."
+
+> **Need more?** [GLLmolfar Desktop](https://www.getlooploop.com/gllmolfar) adds JavaScript rendering (SPAs), Google Search Console, a Change Board and deeper analytical models.
+> Its next version opens the same `.recpack` crawl file, so nothing has to be crawled twice.
 
 <img alt="A crawl of 500 pages of getlooploop.com from start to finish: every pixel is a page, every block of columns is a section" src="https://raw.githubusercontent.com/Olexan-art/gllmolfar-cli/main/docs/crawl.gif">
 

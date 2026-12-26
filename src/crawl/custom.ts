@@ -9,7 +9,7 @@
  * number of matches, or whether any match. An expression outside the subset is a rule error with where and why,
  * never an empty column.
  */
-import * as cheerio from "cheerio";
+import * as cheerio from "./vendor/cheerio.js";
 import { evalXPath, parseXPath, stringValue, isElementNode, type DNode } from "./xpath.js";
 
 export interface ExtractRule {

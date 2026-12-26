@@ -3,11 +3,14 @@ import { REPO_URL, VERSION } from "../crawl/ua.js";
 import { MODEL_KEYS, MODELS } from "../embed/models.js";
 import { green, link } from "./term.js";
 import { Say } from "./store.js";
+import { greeted, playLogo } from "./logo.js";
 import { inUse, onDisk } from "./models.js";
 
 export const newer = (a: string, b: string): boolean => { const n = (v: string) => v.replace(/^v/, "").split(/[.-]/).slice(0, 3).map(Number), x = n(a), y = n(b); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i]! > y[i]!; return false; };
 export async function update(json: boolean): Promise<number> {
-  let r: Response; try { r = await fetch(REPO_URL.replace("github.com/", "api.github.com/repos/") + "/releases/latest", { signal: AbortSignal.timeout(10_000), headers: { accept: "application/vnd.github+json", "user-agent": "gllmolfar-cli" } }); } catch { throw new Say("GitHub did not answer, so the newest version is not known."); }
+  const shown = !json && process.stdout.isTTY ? (greeted(), process.stdout.write("\n"), playLogo().then(() => { process.stdout.write("\n"); })) : null;
+  let r: Response | null; try { r = await fetch(REPO_URL.replace("github.com/", "api.github.com/repos/") + "/releases/latest", { signal: AbortSignal.timeout(10_000), headers: { accept: "application/vnd.github+json", "user-agent": "gllmolfar-cli" } }); } catch { r = null; }
+  await shown; if (!r) throw new Say("GitHub did not answer, so the newest version is not known.");
   if (!r.ok) throw new Say(`GitHub answered ${r.status}, so the newest version is not known.`);
   const b: any = await r.json(), last = String(b.tag_name ?? "").replace(/^v/, ""), file = (b.assets ?? []).map((x: any) => String(x.browser_download_url ?? "")).find((u: string) => u.startsWith(`${REPO_URL}/releases/download/`) && u.endsWith(".tgz"));
   const is = newer(last, VERSION), old = MODEL_KEYS.filter((k) => onDisk(k) === "old"), now = inUse();

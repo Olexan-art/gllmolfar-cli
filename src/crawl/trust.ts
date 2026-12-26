@@ -2,7 +2,7 @@
  * Everything is read from the page itself: JSON-LD (Article, Person, Organization), meta tags, <time>, bylines,
  * tel: and mailto: links, and the visible text. Heuristics are named as such.
  */
-import type * as cheerio from "cheerio";
+import type * as cheerio from "./vendor/cheerio.js";
 import { CHROME, under } from "./dom.js";
 
 export interface TrustSignals {

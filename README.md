@@ -11,7 +11,7 @@
 English · [Українська](README.uk.md)
 
 ```sh
-npm i -g https://github.com/Olexan-art/gllmolfar-cli/releases/download/v0.1.2/gllmolfar-0.1.2.tgz
+npm i -g https://github.com/Olexan-art/gllmolfar-cli/releases/download/v0.1.3/gllmolfar-0.1.3.tgz
 gllmolfar
 ```
 
@@ -97,7 +97,7 @@ It is plain SSH: no port to open, no account, no new password. GLLmolfar must be
 0 3 * * 0  gllmolfar crawl https://example.com --quiet --out /var/seo/pages.csv
 ```
 ```yaml
-- run: npx -y https://github.com/Olexan-art/gllmolfar-cli/releases/download/v0.1.2/gllmolfar-0.1.2.tgz crawl $PREVIEW_URL --max 300 --fail-on 4xx,5xx
+- run: npx -y https://github.com/Olexan-art/gllmolfar-cli/releases/download/v0.1.3/gllmolfar-0.1.3.tgz crawl $PREVIEW_URL --max 300 --fail-on 4xx,5xx
 ```
 
 `--fail-on` takes the names of checks, with a limit when you need one: `broken,slow:5%,thin:20` means any broken page, more than 5% slow ones, more than 20 thin ones. A check that the crawl could not make (pages without links after a crawl with `--max`) does not pass: the code is `1`.
@@ -118,7 +118,7 @@ Each subdomain is read under its own robots.txt. Only robots.txt and sitemap fil
 
 ## How it behaves on a site
 
-It signs itself `GLLmolfar-CLI/0.1.2 (linux; user-initiated; +https://github.com/Olexan-art/gllmolfar-cli)`.
+It signs itself `GLLmolfar-CLI/0.1.3 (linux; user-initiated; +https://github.com/Olexan-art/gllmolfar-cli)`.
 
 | Rule | What it does |
 |---|---|

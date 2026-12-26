@@ -4,7 +4,7 @@
  * importing the crawler module — which opens a database connection on load and would pull Postgres into a
  * discovery job that never touches it.
  */
-import * as cheerio from "cheerio";
+import * as cheerio from "../vendor/cheerio.js";
 import { CRAWLER_UA, CRAWLER_UA_TOKEN } from "../ua.js";
 import { gunzipSync } from "node:zlib";
 import { fetchFromSite } from "./resolveOrigin.js";

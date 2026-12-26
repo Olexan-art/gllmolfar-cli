@@ -4,7 +4,7 @@ import { read, type Args } from "./args.js";
 import { REPO_URL, VERSION } from "../crawl/ua.js";
 import { crawlFile, config, importCrawl, metas, pickCrawl, readTopics, removeCrawl, runs, Say, tell } from "./store.js";
 import { blue, dim, green, interactive, link, num, plain, plural, red, setColor, span, yellow } from "./term.js";
-import { LOGO_SECONDS, logo } from "./logo.js";
+import { greet, greeted, LOGO_SECONDS, logo } from "./logo.js";
 
 const HELP = (): string => {
   const c = (s: string, n = 14) => blue(s) + " ".repeat(Math.max(1, n - s.length));
@@ -44,11 +44,12 @@ const json = (x: unknown) => { process.stdout.write(JSON.stringify(x, null, proc
 
 export async function main(argv: string[]): Promise<number> {
   const a = read(argv);
+  if (a.command ? a.command !== "mcp" && a.command !== "update" && !a.json && !a.quiet && !a.on : a.version) await greet();
   if (a.version) { process.stdout.write(VERSION + "\n"); return 0; }
   if (a.on && a.command !== "connect") { if (!a.command) throw new Say("What should run there?", `gllmolfar --on ${a.on} status`); const { runOn } = await import("./remote.js"); return runOn(a.on, argv, a.command, a.json); }
   if (a.help || a.command === "help") { process.stdout.write(HELP()); return 0; }
   if (!a.command) {
-    if (!config() && interactive()) { const { welcome } = await import("./parts.js"); await welcome(); return 0; }
+    if (!config() && interactive()) { greeted(); const { welcome } = await import("./parts.js"); await welcome(); return 0; }
     if (process.stdout.isTTY) process.stdout.write("\n" + logo(LOGO_SECONDS + 9).join("\n") + "\n\n");
     process.stdout.write(HELP()); return 0;
   }

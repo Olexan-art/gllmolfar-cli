@@ -10,7 +10,7 @@
  * presence is what is measured, not pixels. The scroll is bounded: at most LAZY_MAX_STEPS screens and LAZY_MAX_MS,
  * so an endless feed cannot hold a crawl.
  */
-import * as cheerio from "cheerio";
+import * as cheerio from "./vendor/cheerio.js";
 
 export const LAZY_MAX_STEPS = 30;
 export const LAZY_MAX_MS = 3000;

@@ -2,3 +2,6 @@ GLLmolfar CLI
 Copyright 2026 Olexan-art
 
 This product includes software developed by Olexan-art (https://github.com/Olexan-art).
+
+The HTML parser in dist/crawl/vendor/cheerio.js is cheerio and the packages it needs, unchanged except for one
+re-export. Their licences are in dist/crawl/vendor/cheerio.LICENSES.txt.

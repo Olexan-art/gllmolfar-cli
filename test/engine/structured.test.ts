@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import * as cheerio from "cheerio";
+import * as cheerio from "../../src/crawl/vendor/cheerio.js";
 import { microdataItems, rdfaItems, markupBlocks, itemTypes } from "../../src/crawl/structured.js";
 import { checkJsonLd } from "../../src/crawl/schema.js";
 import { parsePage } from "../../src/crawl/page.js";

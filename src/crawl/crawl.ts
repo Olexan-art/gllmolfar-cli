@@ -4,7 +4,7 @@ import { problemOf, type ArmEstimate } from "./sample.js";
 import { bodyFailed, shouldRereadSitemap } from "./rules.js";
 import { HostGate, type ThrottleState } from "./lib/rateLimiter.js";
 import { resolveSiteOrigin } from "./lib/resolveOrigin.js";
-import { mayFetch, guardedFetch } from "./privateHost.js";
+import { mayFetch, guardedFetch, webFetch } from "./privateHost.js";
 import { fetchRobotsFromSite, discoverSitemapUrls, parseRobotsText, type SitemapFileInfo, type RobotsData } from "./lib/discovery.js";
 import { blockingRule, parseRobotsTxt, PERMISSIVE_RULES, type RobotsRules } from "./lib/robotsRules.js";
 import { siteHost } from "./lib/sameSite.js";
@@ -466,9 +466,8 @@ async function fetchFollowing(
     if (isRefusedUrl(current)) return { chain, res: null, finalUrl: current, error: REFUSED_CODE };
     const headers = hostKey(current) === home ? extraHeaders : {};
     try {
-      res = await fetch(current, {
+      res = await webFetch(site, current, {
         method,
-        redirect: "manual",
         headers: { "User-Agent": userAgent, Accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5", ...headers },
         signal: AbortSignal.any([AbortSignal.timeout(timeoutMs), ...(signal ? [signal] : [])]),
       });

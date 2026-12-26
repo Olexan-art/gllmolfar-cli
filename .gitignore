@@ -2,3 +2,5 @@ node_modules/
 dist/
 *.tgz
 *.log
+src/crawl/vendor/cheerio.js
+src/crawl/vendor/cheerio.LICENSES.txt

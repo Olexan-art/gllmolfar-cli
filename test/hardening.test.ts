@@ -13,7 +13,7 @@ import { readVectors, saveVectors } from "../src/cli/store.js";
 import { crawlSite, scopeTest } from "../src/crawl/crawl.js";
 import { resolveSiteOrigin } from "../src/crawl/lib/resolveOrigin.js";
 import { ParsePool } from "../src/crawl/parsePool.js";
-import { dns, mayFetch } from "../src/crawl/privateHost.js";
+import { dns, mayFetch, web, webFetch } from "../src/crawl/privateHost.js";
 import { VERSION } from "../src/crawl/ua.js";
 import { HttpEmbedder } from "../src/embed/embedder.js";
 import { formOf, promptFor } from "../src/embed/models.js";
@@ -64,12 +64,14 @@ test("a damaged vector file is no vectors, not a crash", async () => {
     writeFileSync(f, Buffer.concat([whole.subarray(0, 4), Buffer.alloc(whole.length - 4, 120)])); assert.equal(readVectors(1), null);
   } finally { if (was === undefined) delete process.env.GLLMOLFAR_HOME; else process.env.GLLMOLFAR_HOME = was; }
 });
-test("a page made to hang the parser is given up, the next one is read", async () => {
-  const pool = new ParsePool(4000), job = (body: string) => ({ url: "https://e.com/", finalUrl: "https://e.com/", status: 200, contentType: "text/html", html: `<title>T</title><body>${body}`, headers: [] as Array<[string, string]>, siteOrigin: "https://e.com", subdomains: false });
-  const [a, c] = await Promise.allSettled([pool.parse(job("<div>".repeat(300_000))), pool.parse(job("<h1>Hi there</h1>"))]);
-  assert.match(String((a as PromiseRejectedResult).reason), /took more than 4 s/); assert.equal((c as PromiseFulfilledResult<any>).value.title, "T");
-  assert.equal((await pool.parse(job("<h1>Again</h1>"))).h1[0], "Again", "the same thread reads on");
-  await pool.close();
+test("a page made to break the parser, or one that takes too long, is given up; the next one is read", async () => {
+  const pool = new ParsePool(20_000), job = (body: string) => ({ url: "https://e.com/", finalUrl: "https://e.com/", status: 200, contentType: "text/html", html: `<title>T</title><body>${body}`, headers: [] as Array<[string, string]>, siteOrigin: "https://e.com", subdomains: false });
+  try {
+    const [a, c] = await Promise.allSettled([pool.parse(job("<div>".repeat(300_000))), pool.parse(job("<h1>Hi there</h1>"))]);
+    assert.match(String((a as PromiseRejectedResult).reason), /nested too deeply|took more than/); assert.equal((c as PromiseFulfilledResult<any>).value.title, "T");
+    (pool as unknown as { limit: number }).limit = 5; await assert.rejects(pool.parse(job("<p>word <b>two</b></p>".repeat(50_000))), /took more than/);
+    (pool as unknown as { limit: number }).limit = 20_000; assert.equal((await pool.parse(job("<h1>Again</h1>"))).h1[0], "Again", "a new thread reads on");
+  } finally { await pool.close(); }
 });
 test("a public site may not lead into the local network by a name; a local site stays open", async () => {
   const real = dns.addresses; let evil = "93.184.216.34"; const at: Record<string, string[]> = { "shop.test": ["93.184.216.34"], "meta.test": ["169.254.169.254"], "six.test": ["2606:4700::1", "fd00::5"], "intra.test": ["10.0.0.7"] };
@@ -82,6 +84,14 @@ test("a public site may not lead into the local network by a name; a local site 
     try { assert.equal(await mayFetch("https://evil.test/", "https://evil.test/"), false, "the site's own name changed its answer"); } finally { Date.now = now; }
   } finally { dns.addresses = real; }
 });
+test("a name that changes its answer between the check and the connection gets nowhere", async () => {
+  let hits = 0; const srv = createServer((_q, r) => { hits++; r.end("secret"); }); await new Promise<void>((ok) => srv.listen(0, "127.0.0.1", ok)); const port = (srv.address() as AddressInfo).port, real = dns.addresses;
+  try {
+    let n = 0; dns.addresses = async () => (n++ === 0 ? ["93.184.216.34"] : ["127.0.0.1"]); const url = `http://rebind.test:${port}/`;
+    assert.equal(await mayFetch(url, url), true, "the check sees a public address"); await assert.rejects(webFetch(url, url, {})); assert.equal(hits, 0, "the local server was not reached"); assert.ok(n >= 2, "the connection resolved the name itself");
+    dns.addresses = async () => ["127.0.0.1"]; const own = `http://own.test:${port}/`; assert.equal((await webFetch("http://127.0.0.1/", `http://127.0.0.1:${port}/`, {})).status, 200, "a local site the person typed is read"); assert.equal(await mayFetch(own, own), true);
+  } finally { dns.addresses = real; srv.close(); srv.closeAllConnections(); }
+});
 test("--detach: returns when pages come, says why when they do not", async () => {
   const s = await site({ products: 40 }), h = temp(), r = await run(["crawl", s.url, "--detach"], h); assert.equal(r.code, 0, r.err); assert.match(r.out, /Started/);
   const l = JSON.parse((await run(["status", "--json"], h)).out); assert.equal(l.length, 1); assert.ok(l[0].pages > 0); await run(["stop"], h);
@@ -90,18 +100,18 @@ test("--detach: returns when pages come, says why when they do not", async () =>
   assert.ok(INSTALL.endsWith(`/v${VERSION}/gllmolfar-${VERSION}.tgz`));
 });
 test("a site cannot send the crawl to another domain: the redirect is noted, the other domain is not asked for a page", async () => {
-  const real = globalThis.fetch, addresses = dns.addresses, page = (...links: string[]) => `<title>T</title><h1>T</h1><p>${"word ".repeat(60)}</p>${links.map((l) => `<a href="${l}">x</a>`).join("")}`;
+  const real = web.fetch, addresses = dns.addresses, page = (...links: string[]) => `<title>T</title><h1>T</h1><p>${"word ".repeat(60)}</p>${links.map((l) => `<a href="${l}">x</a>`).join("")}`;
   const to: Record<string, string> = { "https://shop.test/go": "https://evil.test/a", "https://shop.test/two": "https://shop.test/go", "https://shop.test/old": "https://www.shop.test/about", "https://shop.test/news": "https://blog.shop.test/", "https://shop.test/secret": "https://blog.shop.test/closed" };
   const html: Record<string, string> = { "https://shop.test/": page("/go", "/two", "/old", "/news", "/secret", "https://evil.test/b", "https://shop.test.evil.test/"), "https://www.shop.test/about": page(), "https://shop.test/about": page(), "https://blog.shop.test/": page("https://evil.test/c") };
   let asked: string[] = []; dns.addresses = async () => ["93.184.216.34"];
-  globalThis.fetch = (async (x: string | URL) => { const u = String(x); asked.push(u); if (to[u]) return new Response(null, { status: 301, headers: { location: to[u]! } }); if (u === "https://blog.shop.test/robots.txt") return new Response("User-agent: *\nDisallow: /closed\n", { headers: { "content-type": "text/plain" } }); return html[u] ? new Response(html[u], { headers: { "content-type": "text/html" } }) : new Response("", { status: 404 }); }) as typeof fetch;
+  web.fetch = (async (x: string | URL) => { const u = String(x); asked.push(u); if (to[u]) return new Response(null, { status: 301, headers: { location: to[u]! } }); if (u === "https://blog.shop.test/robots.txt") return new Response("User-agent: *\nDisallow: /closed\n", { headers: { "content-type": "text/plain" } }); return html[u] ? new Response(html[u], { headers: { "content-type": "text/html" } }) : new Response("", { status: 404 }); }) as typeof fetch;
   try {
     const one = await crawlSite({ startUrl: "https://shop.test/", maxRps: 100 }), at = (u: string) => one.pages.find((p) => p.url === u)!;
     assert.deepEqual(asked.filter((u) => !/^https:\/\/(www\.)?shop\.test\//.test(u)), [], "nothing outside the site"); assert.equal(at("https://shop.test/go").status, 301); assert.equal(at("https://shop.test/go").finalUrl, "https://evil.test/a"); assert.ok(!at("https://shop.test/go").error);
     assert.equal(at("https://shop.test/two").finalUrl, "https://evil.test/a", "also at the end of a chain"); assert.equal(at("https://shop.test/old").redirectFinalStatus, 200, "www is the same site"); assert.ok(one.pages.every((p) => /^https:\/\/(www\.)?shop\.test\//.test(p.url)));
     asked = []; const two = await crawlSite({ startUrl: "https://shop.test/", maxRps: 100, config: { subdomains: true } });
     assert.ok(!asked.some((u) => u.includes("evil.test"))); assert.ok(two.pages.some((p) => p.url === "https://blog.shop.test/")); assert.ok(!asked.includes("https://blog.shop.test/closed"), "a redirect does not go around a subdomain's robots.txt"); assert.ok(asked.indexOf("https://blog.shop.test/robots.txt") < asked.indexOf("https://blog.shop.test/"));
-  } finally { globalThis.fetch = real; dns.addresses = addresses; }
+  } finally { web.fetch = real; dns.addresses = addresses; }
 });
 test("a site that only leads to another domain: the crawl ends, says where, and keeps nothing", async () => {
   const other: string[] = [], srv = createServer((q, r) => { const port = (srv.address() as AddressInfo).port; if (String(q.headers.host).startsWith("127.")) { r.writeHead(301, { location: `http://localhost:${port}${q.url}` }); return r.end(); } other.push(q.url!); if (/robots|sitemap/.test(q.url!)) { r.writeHead(404); return r.end(); } r.setHeader("content-type", "text/html"); r.end("<title>New</title><h1>New</h1><a href='/a'>a</a>"); });
@@ -115,6 +125,6 @@ test("which hosts are the site", () => {
   for (const u of ["https://notexample.com/", "https://example.com.evil.test/", "https://example.net/"]) assert.ok(!on(u), u); assert.ok(!off("https://blog.example.com/")); assert.ok(off("https://www.example.com/"));
 });
 test("a port that does not answer is not swapped for the usual one", async () => {
-  const real = globalThis.fetch, asked: string[] = []; globalThis.fetch = (async (u: string) => { asked.push(String(u)); if (String(u).includes(":9/")) throw new Error("refused"); return new Response("other site"); }) as typeof fetch;
-  try { assert.equal((await resolveSiteOrigin("http://127.0.0.1:9")).origin, "http://127.0.0.1:9"); assert.deepEqual(asked, ["http://127.0.0.1:9/"]); } finally { globalThis.fetch = real; }
+  const real = web.fetch, asked: string[] = []; web.fetch = (async (u: string) => { asked.push(String(u)); if (String(u).includes(":9/")) throw new Error("refused"); return new Response("other site"); }) as typeof fetch;
+  try { assert.equal((await resolveSiteOrigin("http://127.0.0.1:9")).origin, "http://127.0.0.1:9"); assert.deepEqual(asked, ["http://127.0.0.1:9/"]); } finally { web.fetch = real; }
 });

@@ -1,4 +1,4 @@
-import type * as cheerio from "cheerio";
+import type * as cheerio from "./vendor/cheerio.js";
 import { closestWhere } from "./dom.js";
 
 /**

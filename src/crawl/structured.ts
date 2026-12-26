@@ -13,7 +13,7 @@
  * schema.org vocabulary lose their https://schema.org/ prefix (Product, name), as JSON-LD writes them; names in
  * any other vocabulary keep their full IRI and so match no rule in schema.ts.
  */
-import * as cheerio from "cheerio";
+import * as cheerio from "./vendor/cheerio.js";
 
 export type Item = Record<string, unknown>;
 export interface MarkupBlock { src: "microdata" | "rdfa"; json: string }

@@ -1,10 +1,8 @@
 // Origin: Modified: imports added, robots.txt fetch removed (discovery.ts does it), helpers exported. normalizeUrl
 // keeps path/query case (0.4).
-import * as cheerio from "cheerio";
-import { CRAWLER_UA } from "../ua.js";
-import { assertAllowedUrl } from "../zone.js";
+import * as cheerio from "../vendor/cheerio.js";
 import { isSameSite } from "./sameSite.js";
-import type { CrawlResult, RedirectHop } from "./types.js";
+import type { CrawlResult } from "./types.js";
 import { countWords } from "../words.js";
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
@@ -484,72 +482,6 @@ export function extractVisiblePageText(
     h1,
     h2,
   };
-}
-
-// ─── Redirect Chain Following ───────────────────────────────────────────────
-
-export async function followRedirects(
-  url: string,
-  maxHops: number = 10,
-  abortSignal?: AbortSignal
-): Promise<{ chain: RedirectHop[]; finalResponse: Response; finalHtml: string }> {
-  const chain: RedirectHop[] = [];
-  let currentUrl = url;
-  let response: Response | null = null;
-
-  for (let i = 0; i < maxHops; i++) {
-    assertAllowedUrl(currentUrl); // ../zone.ts, every hop
-    const res = await fetch(currentUrl, {
-      headers: { "User-Agent": CRAWLER_UA },
-      redirect: "manual",
-      signal: AbortSignal.any([AbortSignal.timeout(10000), ...(abortSignal ? [abortSignal] : [])]),
-    });
-
-    const redirectType = res.status >= 300 && res.status < 400
-      ? (res.headers.get("x-powered-by")?.includes("Express") ? "server" : "server")
-      : undefined;
-
-    let metaRefresh = false;
-    if (res.status >= 300 && res.status < 400) {
-      const location = res.headers.get("location");
-      if (!location) break;
-
-      chain.push({
-        url: currentUrl,
-        statusCode: res.status,
-        redirectType: res.status === 301 ? "301" : res.status === 302 ? "302" : res.status === 307 ? "307" : res.status === 308 ? "308" : String(res.status),
-      });
-      currentUrl = resolveUrl(location, currentUrl);
-    } else {
-      if (chain.length > 0) {
-        chain.push({ url: currentUrl, statusCode: res.status });
-      }
-      response = res;
-      break;
-    }
-  }
-
-  if (!response) {
-    assertAllowedUrl(currentUrl);
-    response = await fetch(currentUrl, {
-      headers: { "User-Agent": CRAWLER_UA },
-      signal: AbortSignal.any([AbortSignal.timeout(10000), ...(abortSignal ? [abortSignal] : [])]),
-    });
-  }
-
-  const html = await response!.text();
-
-  // Check for meta refresh redirect in the final page
-  const $ = cheerio.load(html);
-  const metaRefresh = $('meta[http-equiv="refresh"]').attr("content") || "";
-  if (metaRefresh) {
-    const match = metaRefresh.match(/url\s*=\s*(.+)/i);
-    if (match) {
-      chain.push({ url: currentUrl, statusCode: response!.status, redirectType: "meta-refresh" });
-    }
-  }
-
-  return { chain, finalResponse: response!, finalHtml: html };
 }
 
 // ─── PageRank ───────────────────────────────────────────────────────────────

@@ -4,6 +4,8 @@
  */
 
 import { lookup } from "node:dns/promises";
+import { isIP } from "node:net";
+import { Agent, fetch as undiciFetch } from "undici";
 import { isRefusedUrl, RefusedSiteError } from "./zone.js";
 
 function privateV4(a: number, b: number): boolean {
@@ -80,7 +82,7 @@ const asked = new Map<string, { at: number; private: Promise<boolean> }>();
 /**
  * Does this address lead into a local network: written so, or a name that resolves there (169.254.169.254.nip.io)?
  * A name that does not resolve is not private; the request itself then says what is wrong. The answer is kept for
- * ten seconds. The request resolves the name once more, so a name that changes its answer in that instant is not seen.
+ * ten seconds. The request itself goes only to an address checked at the moment of connecting (webFetch).
  */
 export async function leadsPrivate(url: string): Promise<boolean> {
   let host: string; try { host = new URL(url).hostname; } catch { return false; }
@@ -97,9 +99,33 @@ const trusted = new Map<string, boolean>();
  * (the person typed it); a public one may not lead there, by a redirect or by a new answer for its own name.
  */
 export async function mayFetch(from: string, to: string): Promise<boolean> {
+  return (await startsLocal(from)) || !(await leadsPrivate(to));
+}
+async function startsLocal(from: string): Promise<boolean> {
   let host: string; try { host = new URL(from).hostname; } catch { return true; }
   let open = trusted.get(host); if (open === undefined) trusted.set(host, (open = await leadsPrivate(from)));
-  return open || !(await leadsPrivate(to));
+  return open;
+}
+
+/**
+ * Connections of a public site. The name is resolved here, once, and the connection is made to the very addresses
+ * that were checked: a name that says a public address to the check and a local one to the request gets nowhere.
+ */
+const publicOnly = new Agent({ connect: { lookup: (host, o, done) => {
+  dns.addresses(host).then((l) => {
+    const bad = l.find(isPrivateHost); if (bad !== undefined || !l.length) return done(new Error(l.length ? "The name leads to a private address" : "The name has no address"), "", 0);
+    const all = l.map((address) => ({ address, family: isIP(address) })), fit = o.family === 4 || o.family === 6 ? all.filter((a) => a.family === o.family) : all;
+    if (!fit.length) return done(new Error("The name has no address of this kind"), "", 0);
+    if (o.all) (done as unknown as (e: null, l: typeof all) => void)(null, fit); else done(null, fit[0]!.address, fit[0]!.family);
+  }, (e: NodeJS.ErrnoException) => done(e, "", 0));
+} } }), anywhere = new Agent();
+/** Replaced in tests. */
+export const web = { fetch: undiciFetch as unknown as typeof fetch };
+/** One request of the crawl, redirects not followed. `from` is the site it belongs to, as in mayFetch. */
+export async function webFetch(from: string, url: string, init: RequestInit): Promise<Response> {
+  // through a proxy the proxy resolves names, so there is no address to check
+  if (process.env.NODE_USE_ENV_PROXY === "1") return fetch(url, { ...init, redirect: "manual" });
+  return web.fetch(url, { ...init, redirect: "manual", dispatcher: (await startsLocal(from)) ? anywhere : publicOnly } as RequestInit);
 }
 
 export class PrivateRedirectError extends Error {
@@ -117,7 +143,7 @@ export async function guardedFetch(
     if (!(await mayFetch(trustFrom, current))) throw new PrivateRedirectError(current);
     // A refused host (./zone.ts) is not requested, also as a redirect target
     if (isRefusedUrl(current)) throw new RefusedSiteError(current);
-    const res = await fetch(current, { ...rest, redirect: "manual" });
+    const res = await webFetch(trustFrom, current, rest);
     const loc = res.headers.get("location");
     if (res.status >= 300 && res.status < 400 && loc) {
       await res.body?.cancel().catch(() => undefined);

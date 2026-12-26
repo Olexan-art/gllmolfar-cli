@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.3 (2026-12-26)
+
+- The HTML parser and all it needs are now inside the package, in fixed versions: `npm audit` finds nothing, and the installation no longer warns about an old package
+- A name is resolved once and the connection goes to the very address that was checked, so a site cannot lead the crawler into the local network by changing its answer in between
+- The pixel logo greets you once after an installation or an update, and in `gllmolfar update`
+
 ## 0.1.2 (2026-12-26)
 
 - A crawl never leaves the site you name. A redirect to another domain is noted and its target page is not requested; a site that only leads elsewhere ends the crawl with a sentence that says where

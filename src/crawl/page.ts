@@ -3,7 +3,7 @@ import { hasTracking, withoutTracking } from "./tracking.js";
 import { a11yOf } from "./a11y.js";
 import { isDecorativeImage } from "./alt.js";
 import { CHROME, chromeOf, firstDescendant, under } from "./dom.js";
-import * as cheerio from "cheerio";
+import * as cheerio from "./vendor/cheerio.js";
 import { createHash } from "node:crypto";
 import { extractVisiblePageText, inlineStreamedSegments, resolveUrl } from "./lib/extract.js";
 import { checkJsonLd } from "./schema.js";

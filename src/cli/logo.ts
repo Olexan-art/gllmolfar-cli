@@ -1,5 +1,8 @@
 /** The name in pixels: it gathers from the edges, a light passes over it, and a crawler runs along the links below. */
-import { BLUE, Live, mix, Pixels, sleep, type RGB, WHITE } from "./term.js";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { VERSION } from "../crawl/ua.js";
+import { at, config } from "./store.js";
+import { BLUE, dim, green, interactive, Live, mix, Pixels, sleep, type RGB, WHITE } from "./term.js";
 
 const FONT: Record<string, string[]> = {
   G: ["01110", "10001", "10000", "10111", "10001", "10001", "01110"], L: ["10000", "10000", "10000", "10000", "10000", "10000", "11111"],
@@ -35,4 +38,18 @@ export async function playLogo() {
   for (let t = 0; t < LOGO_SECONDS; t = (Date.now() - t0) / 1000) { live.draw(logo(t)); await sleep(40); }
   live.draw(logo(99));
   live.end();
+}
+
+/** The version this computer has greeted; "" for none. True when it is this one. */
+export function greeted(): { same: boolean; before: string } {
+  let before = ""; try { before = readFileSync(at("version"), "utf8").trim(); } catch { /* the first time */ }
+  if (before !== VERSION) try { mkdirSync(at(), { recursive: true }); writeFileSync(at("version"), VERSION); } catch { /* a read-only home: greeted again next time */ }
+  return { same: before === VERSION, before };
+}
+/** Once after an installation or an update, before the first command. npm hides what a package prints while it installs. */
+export async function greet(): Promise<void> {
+  if (!interactive() || !process.stdout.isTTY) return;
+  const g = greeted(); if (g.same) return;
+  process.stdout.write("\n"); await playLogo();
+  process.stdout.write(`\n  ${green(g.before || config() ? "Updated." : "Installed.")} GLLmolfar ${VERSION}${g.before ? dim(`, was ${g.before}`) : ""}\n\n`);
 }

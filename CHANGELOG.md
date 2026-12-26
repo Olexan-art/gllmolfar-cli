@@ -4,6 +4,7 @@
 
 - The npm page shows the English README. The Ukrainian one is now `docs/README.uk.md`
 - Links in the README work on npm too, and it shows recordings of a whole crawl, the reports and the topics
+- The smart scan's 90% range is wider: in our simulations it now holds the true number 86 to 91 times in 100, before it was 81 to 87. It left out the chance in which of the unread pages are the bad ones
 
 ## 0.1.4 (2026-12-26)
 

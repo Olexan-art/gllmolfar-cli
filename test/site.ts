@@ -25,6 +25,7 @@ export async function site(o: { products?: number; robots?: string | null; delay
     return send(404, html("Not found", "<p>Nothing here</p>"));
   });
   await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
+  if (!process.argv[1]?.endsWith("site.ts")) server.unref(); // a failed test that never closes it must not keep the run waiting for ever
   return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, hits, agents, close: () => new Promise((ok) => { server.closeAllConnections(); server.close(() => ok()); }) };
 }
 if (process.argv[1]?.endsWith("site.ts")) { const s = await site({ products: Number(process.argv[2] ?? 30), delay: Number(process.argv[3] ?? 0), badEvery: Number(process.argv[4] ?? 0) }); console.log(s.url); }

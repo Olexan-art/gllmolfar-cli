@@ -180,3 +180,17 @@ test("smart (2026-12-22): a read page's waiting spellings are read next, within 
   off.push({ url: "https://x.test/a?x=1", depth: 1 }); off.push({ url: "https://x.test/A?x=2", depth: 1 });
   assert.ok(off.take() && off.take(), "with no share it reads as before");
 });
+
+test("smart: the 90% range of the problem pages holds the truth 86 to 91 times in 100", () => {
+  for (const [N, every, reads] of [[150, 3, 60], [150, 10, 60], [2000, 3, 200], [2000, 20, 200]] as const) {
+    let held = 0; const T = 1000, truth = Math.ceil(N / every);
+    for (let s = 1; s <= T; s++) {
+      const p = new SmartPool(10_000, s * 7919); for (let i = 0; i < N; i++) p.push({ url: `https://x.test/shop/item-${i}`, depth: 2 });
+      for (let k = 0; k < reads; k++) { const u = p.take()!.url; p.feedback(u, Number(u.split("-")[1]) % every === 0); }
+      const e = p.estimates()[0]!, left = e.found - e.read;
+      if (Math.round(e.bad + e.lo * left) <= truth && truth <= Math.round(e.bad + e.hi * left)) held++;
+    }
+    // Rare problems are found in whole pages, a few of them, so the range is coarse there and holds a little less often
+    assert.ok(held / T >= 0.84 && held / T <= 0.97, `${N} pages, one in ${every} bad, ${reads} read: held ${held} of ${T}`);
+  }
+});

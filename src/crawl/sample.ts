@@ -311,7 +311,14 @@ export class SmartPool {
     out.sort((x, y) => sure.get(y)! - sure.get(x)! || y.estimate - x.estimate || y.found - x.found);
     const top = out.length > limit ? out.slice(0, limit) : out;
     for (const e of top) {
-      const d = Array.from({ length: 400 }, () => beta(0.5 + e.bad, 0.5 + e.read - e.bad, R)).sort((x, y) => x - y);
+      // The range is for the pages not read yet: how unsure the rate is, and the chance in which of them are the bad
+      // ones. Without the second part a pattern read by a third held the truth 81 times in 100, not 90.
+      const left = Math.max(0, e.found - e.read);
+      const d = Array.from({ length: 400 }, () => {
+        const v = beta(0.5 + e.bad, 0.5 + e.read - e.bad, R); if (!left) return v;
+        const z = Math.sqrt(-2 * Math.log(R() || 1e-12)) * Math.cos(2 * Math.PI * R());
+        return Math.min(1, Math.max(0, v + z * Math.sqrt(v * (1 - v) / left)));
+      }).sort((x, y) => x - y);
       e.lo = d[20]; e.hi = d[379];
     }
     return top;

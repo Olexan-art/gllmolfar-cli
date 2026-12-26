@@ -112,6 +112,30 @@ export function findAll(all: PageRecord[], meta: Pick<Meta, "summary" | "state">
   return new Map(Object.entries(f));
 }
 
+/** How the score is counted: what each group may take from 100, the share of pages at which it takes all of that, and
+ * its checks. A page counts once in a group. 0.5 stands beside what is often done on purpose. */
+export const SCORE = {
+  critical: { max: 35, full: 0.2, checks: { broken: 1, captcha: 1, js: 1 } },
+  speed: { max: 20, full: 0.5, checks: { slow: 1 } },
+  content: { max: 25, full: 0.5, checks: { notitle: 1, sametitle: 1, copies: 1, noh1: 1, twins: 1 } },
+  technical: { max: 20, full: 0.5, checks: { insecure: 1, orphans: 1, thin: 1, nodesc: 1, redirects: 0.5, closed: 0.5, deep: 0.5 } },
+} as const satisfies Record<string, { max: number; full: number; checks: Record<string, number> }>;
+export type ScoreGroup = keyof typeof SCORE;
+/** What each group takes, and the ceiling: a site is not worth more than the share of its pages that could be read. */
+export function scoreParts(found: Found, totalPages: number, partial: boolean): { score: number; taken: Record<ScoreGroup, number>; ceiling: number } {
+  const taken = {} as Record<ScoreGroup, number>, total = Math.max(1, totalPages);
+  for (const [name, g] of Object.entries(SCORE)) {
+    const page = new Map<PageRecord, number>();
+    for (const [key, w] of Object.entries(g.checks)) if (!(partial && (key === "orphans" || key === "deep"))) for (const p of found.get(key) ?? []) page.set(p, Math.max(page.get(p) ?? 0, w));
+    let sum = 0; for (const w of page.values()) sum += w;
+    taken[name as ScoreGroup] = g.max * Math.min(1, sum / total / g.full);
+  }
+  const unread = new Set([...(found.get("broken") ?? []), ...(found.get("captcha") ?? [])]).size, ceiling = totalPages > 0 ? 100 * Math.max(0, 1 - unread / total) : 0;
+  return { score: Math.round(Math.max(0, Math.min(ceiling, 100 - Object.values(taken).reduce((a, b) => a + b, 0)))), taken, ceiling };
+}
+/** The health of a crawl, 0 to 100. `partial`: links were not followed over the whole site, so orphans and depth are not known. */
+export const siteScore = (found: Found, totalPages: number, partial: boolean): number => scoreParts(found, totalPages, partial).score;
+
 /** What a page shows under a check: the fact that put it there. */
 export function detail(key: string, p: PageRecord): string {
   switch (key) {

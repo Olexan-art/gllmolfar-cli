@@ -21,7 +21,7 @@ const HELP = (): string => {
       --fresh        start over instead of going on with a stopped crawl
       --detach       in the background   ${dim("(gllmolfar status shows it)")}
       --out FILE     csv, json or jsonl
-      --fail-on LIST exit with 2 when found: 4xx, 5xx, noindex, slow:5%
+      --fail-on LIST exit with 2 when found: 4xx, 5xx, noindex, slow:5%, or a score below 80: score:80
   ${c("errors", 7)}[check]      what is wrong, or the pages of one check   ${dim("(--since last: what changed)")}
   ${c("sections", 20)}pages, link weight and errors by section   ${dim("(--by depth)")}
   ${c("pagerank", 20)}the link weight table
@@ -32,7 +32,7 @@ const HELP = (): string => {
   ${c("explain", 20)}what to fix first, in plain words, by a model you choose
   ${c("connect", 20)}let an AI agent run the crawler
   ${blue("add")}, ${blue("remove")}         rank, embed, agent
-  ${c("update", 20)}is there a newer version
+  ${c("update", 20)}is there a newer version   ${dim("(--apply: installs it)")}
   ${blue("status")}, ${blue("pause")}, ${blue("resume")}, ${blue("stop")}, ${blue("crawls")}
   ${blue("export")}, ${blue("import")}      one saved crawl as one small file   ${dim("(export 12 --out site.recpack)")}
 
@@ -69,6 +69,7 @@ async function background(a: Args, argv: string[]): Promise<number> {
 
 async function run(a: Args, argv: string[]): Promise<number> {
   const m = () => pickCrawl(a), head = (x: { id: number; site: string; startedAt: string }) => { if (!a.json) process.stdout.write(dim(`  ${x.site} · crawl ${x.id} · ${x.startedAt.slice(0, 10)}\n`)); };
+  if (a.apply && a.command !== "update") throw new Say("--apply belongs to update.", "gllmolfar update --apply");
   switch (a.command) {
     case "crawl": return a.detach ? background(a, argv) : (await import("./crawl.js")).crawl(a);
     case "errors": {
@@ -113,7 +114,7 @@ async function run(a: Args, argv: string[]): Promise<number> {
     case "connect": return (await import("./agent.js")).connect({ on: a.on, to: a.rest[0] });
     case "mcp": setColor(0); return (await import("./agent.js")).serve();
     case "models": return (await import("./models.js")).models(a);
-    case "update": return (await import("./update.js")).update(a.json);
+    case "update": return (await import("./update.js")).update(a.json, a.apply);
     case "add": return (await import("./parts.js")).add(a.rest[0], a.model);
     case "remove": {
       // a number is a saved crawl, a word is a part of the program

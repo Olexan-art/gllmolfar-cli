@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- A score from 0 to 100 at the top of `gllmolfar errors`, with what took the rest, and in `--json` and over MCP. The README says how it is counted. For a part of a site it says `Score (sample)`
+- `errors --since last` shows how the score moved. A check that only one of the two crawls has is left out of both numbers
+- `--fail-on score:80` ends with code 2 when the score is lower than 80
+- `gllmolfar update --apply` installs the newer version with npm. It does so only for a copy installed with `npm i -g`, and not while a crawl is running
+
 ## 0.2.2 (2026-12-26)
 
 - Redirect loops, and chains of more than ten redirects, are broken pages now, with the pages that link to them. They were counted as usual redirects. A loop is left as soon as an address comes back

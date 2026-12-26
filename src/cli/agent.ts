@@ -58,9 +58,9 @@ export const TOOLS = [
   tool("crawl_status", "What is running now, crawls and the model that reads pages (state embedding): pages read, pages known, seconds left. An empty list means nothing is running."),
   tool("control_crawl", "Pause, resume or stop a running crawl. A stopped crawl keeps its pages and goes on when it is started again.", { action: { type: "string", enum: ["pause", "resume", "stop"] }, crawl: int("Id of the crawl; omit when one is running") }, ["action"], false),
   tool("list_crawls", "Saved crawls, newest first."),
-  tool("get_errors", "What is wrong with the site: each check with its number of pages, whether to fix it first or later, and the section where most of them are. Start here.", which),
+  tool("get_errors", "What is wrong with the site: a score from 0 to 100 (the crawler's own, not Google's; when scope is set, of a sample), each check with its number of pages, whether to fix it first or later, and the section where most of them are. Start here.", which),
   tool("get_error_pages", "The pages of one check from get_errors. For broken pages and redirects, linked_from names the pages to edit.", { ...which, check: { type: "string", enum: ["broken", ...CHECKS.map((c) => c.key)], description: "The check's name from get_errors" }, limit: int("How many pages, 50 by default") }, ["check"]),
-  tool("compare_with_last", "What is new, fixed and still there since the crawl before.", which),
+  tool("compare_with_last", "What is new, fixed and still there since the crawl before, and how the score moved.", which),
   tool("get_sections", "Sections of the site: share of link weight, pages, broken pages, share slower than one second, usual answer time. With by_depth: the same weight by clicks from the home page.", { ...which, by_depth: { type: "boolean" } }),
   tool("get_pagerank", "Internal PageRank: pages with the most link weight.", { ...which, limit: int("How many pages, 20 by default") }),
   tool("read_with_model", "Lets a small model on this computer read the pages of a saved crawl, for get_topics, get_topic_map and get_site_fit (what: topics) or get_headings (what: headings). Takes minutes; returns at once, ask crawl_status. The model is installed by the person: gllmolfar add embed.", { ...which, what: { type: "string", enum: ["topics", "headings"] } }, ["what"], false),
@@ -136,6 +136,7 @@ export async function serve(): Promise<number> {
 /** The report a model gets: counts, sections and examples of addresses. Never the pages' texts. */
 export function brief(m: Meta): string {
   const d = errorsData(m), L = [`Site: ${m.site}. Crawl ${m.id}, ${m.startedAt.slice(0, 10)}, ${num(d.pages)} pages.`]; if (d.scope) L.push(d.scope);
+  L.push(`Score${d.scope ? " of this sample" : ""}, counted by the crawler from the checks below, not by Google: ${d.score} of 100.`);
   L.push("", "Checks (name: pages; the section where most are; examples):");
   for (const c of d.checks) { if (!c.pages) { L.push(`- ${c.what}: 0`); continue; } L.push(`- ${c.fix === "first" ? "[fix first] " : ""}${c.what}: ${c.pages} of ${d.pages}; mostly ${c.mostly}; e.g. ${d.found.get(c.check)!.slice(0, 3).map((p) => pathOf(p.url)).join(", ")}`); }
   L.push("", "Sections (pages, share of link weight, share slower than 1 s, usual answer):");

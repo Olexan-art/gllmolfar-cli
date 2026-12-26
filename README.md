@@ -18,6 +18,24 @@ gllmolfar
 
 The first run asks what you need and installs only that.
 
+**Ask your agent.** Run `gllmolfar connect` once, then ask Claude Code, Codex or Hermes:
+
+- "Crawl example.com. What are the three things to fix first, and on which pages?"
+- "Which pages link to broken pages, so that I can repair the links?"
+- "What got better and what got worse since the last crawl?"
+- "Which pages say the same thing, and which one should stay?"
+- "Which important pages get too little link weight?"
+
+**Why GLLmolfar CLI**
+
+- Installs in a second or two: 3 packages, 0 vulnerabilities in `npm audit`.
+- No account, no key, no telemetry.
+- A smart scan for large sites, internal PageRank, and topics by a model on your own computer.
+- Works over SSH, as an MCP server, and as a [free skill for agents](https://github.com/Olexan-art/gllmolfar-cli-skill).
+
+Need JavaScript rendering, Search Console, a board of changes or deeper SEO models?
+They are in [GLLmolfar Desktop](https://www.getlooploop.com/gllmolfar), a separate program. This one does not need it.
+
 <img alt="A crawl of 500 pages of getlooploop.com from start to finish: every pixel is a page, every block of columns is a section" src="https://raw.githubusercontent.com/Olexan-art/gllmolfar-cli/main/docs/crawl.gif">
 
 It runs wherever there is a console and Node.js 22.15 or newer: Linux, Windows, macOS, a server without a screen.
@@ -41,6 +59,21 @@ gllmolfar embed --view headings          # titles that do not say what the page 
 <img alt="gllmolfar errors: what is wrong, how many pages, where" src="https://raw.githubusercontent.com/Olexan-art/gllmolfar-cli/main/docs/errors.png">
 
 <img alt="gllmolfar sections and gllmolfar pagerank: link weight, pages and speed by section, then the pages with the most link weight" src="https://raw.githubusercontent.com/Olexan-art/gllmolfar-cli/main/docs/reports.gif">
+
+## The score
+
+`gllmolfar errors` starts with one number from 0 to 100, and `errors --since last` shows how it moved: `Score: 76 -> 91 (+15)`. It is our own count, not Google's, and it is made only of the checks you see under it:
+
+| Group | Takes at most | All of it when this share of pages is affected | Checks |
+|---|---|---|---|
+| critical | 35 | 20% | broken, captcha, js |
+| speed | 20 | 50% | slow |
+| content | 25 | 50% | notitle, sametitle, copies, noh1, twins |
+| technical | 20 | 50% | insecure, orphans, thin, nodesc; redirects, closed and deep count half, they are often on purpose |
+
+A smaller share takes proportionally less, and a page counts once in a group. The score is never higher than the share of pages that could be read. `twins` counts only after `gllmolfar topics`.
+
+When only a part of the site was read, it says `Score (sample)`. A smart scan reads more where the problems are, so its score is usually lower than the whole site would have. Compare a sample with a sample.
 
 ## Large sites: the smart scan
 
@@ -80,6 +113,7 @@ gllmolfar models test             # compares them on your own site
 gllmolfar models use e5           # change it; ollama:NAME and lmstudio:NAME work too
 gllmolfar models remove harrier   # free the disk
 gllmolfar update                  # is there a newer version of the program or a model
+gllmolfar update --apply          # installs the newer program with npm
 ```
 
 <img alt="gllmolfar models test: how often each model finds the right text, by language, and its speed" src="https://raw.githubusercontent.com/Olexan-art/gllmolfar-cli/main/docs/models.png">
@@ -116,7 +150,7 @@ It is plain SSH: no port to open, no account, no new password. GLLmolfar must be
 - run: npx -y gllmolfar crawl $PREVIEW_URL --max 300 --fail-on broken
 ```
 
-`--fail-on` takes the names of checks, with a limit when you need one: `broken,slow:5%,thin:20` means any broken page, more than 5% slow ones, more than 20 thin ones. A check that the crawl could not make (pages without links after a crawl with `--max`) does not pass: the code is `1`.
+`--fail-on` takes the names of checks, with a limit when you need one: `broken,slow:5%,thin:20` means any broken page, more than 5% slow ones, more than 20 thin ones. `score:80` means a score lower than 80. A check that the crawl could not make (pages without links after a crawl with `--max`) does not pass: the code is `1`.
 
 `--detach` leaves a crawl running in the background; `gllmolfar status` shows it.
 
@@ -151,7 +185,7 @@ It does not run JavaScript: it reads the HTML the server sends. It does not work
 
 Crawls are files in `~/.local/share/gllmolfar` (Linux), `~/Library/Application Support/gllmolfar-cli` (macOS) or `%LOCALAPPDATA%\gllmolfar-cli` (Windows), packed by [recpack](https://github.com/Olexan-art/recpack). `gllmolfar crawls` lists them, `export 12 --out site.recpack` makes one file you can `import` on another computer, `remove 12` deletes one. Set `GLLMOLFAR_HOME` to keep them elsewhere.
 
-There is no telemetry. The program talks to the site you name, to npm and Hugging Face when you add embeddings, to GitHub when you ask for `update`, and to the model server you choose.
+There is no telemetry. The program talks to the site you name, to npm and Hugging Face when you add embeddings, to GitHub when you ask for `update` (and to npm with `--apply`), and to the model server you choose.
 
 ## Limits, said plainly
 

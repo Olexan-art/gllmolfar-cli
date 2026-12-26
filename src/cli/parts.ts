@@ -30,15 +30,15 @@ export function localEmbedder(key: ModelKey, onLoad?: (p: LoadProgress) => void)
 }
 
 /** npm that came with this Node, wherever it is; the command from the PATH otherwise. */
-function npm(args: string[], onLine: (s: string) => void): Promise<void> {
+export function npm(args: string[], onLine: (s: string) => void, cwd = at("parts"), what = "the embeddings part"): Promise<void> {
   const beside = [join(dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js"), join(dirname(process.execPath), "..", "lib", "node_modules", "npm", "bin", "npm-cli.js")].find(existsSync);
   const env = { ...process.env, ONNXRUNTIME_NODE_INSTALL: "skip", ONNXRUNTIME_NODE_INSTALL_CUDA: "skip", npm_config_update_notifier: "false" };
-  const p = beside ? spawn(process.execPath, [beside, ...args], { cwd: at("parts"), env }) : spawn(process.platform === "win32" ? "npm.cmd" : "npm", args, { cwd: at("parts"), env, shell: process.platform === "win32" });
+  const p = beside ? spawn(process.execPath, [beside, ...args], { cwd, env }) : spawn(process.platform === "win32" ? "npm.cmd" : "npm", args, { cwd, env, shell: process.platform === "win32" });
   return new Promise((ok, bad) => {
     let err = ""; const take = (b: Buffer) => { const s = String(b); err = (err + s).slice(-2000); onLine(s); };
     p.stdout.on("data", take); p.stderr.on("data", take);
-    p.on("error", () => bad(new Say("npm was not found. Embeddings are installed with npm, which comes with Node.js.")));
-    p.on("close", (c) => (c ? bad(new Say(`npm could not install the embeddings part:\n${err.split("\n").filter((l) => /ERR|error/i.test(l)).slice(0, 4).map((l) => `    ${l}`).join("\n")}`)) : ok()));
+    p.on("error", () => bad(new Say("npm was not found. It comes with Node.js, and it is what installs things here.")));
+    p.on("close", (c) => (c ? bad(new Say(`npm could not install ${what}:\n${err.split("\n").filter((l) => /ERR|error/i.test(l)).slice(0, 4).map((l) => `    ${l}`).join("\n")}`)) : ok()));
   });
 }
 /** The runtime from npm, then the model from Hugging Face; `on` hears how much of the whole is done. */

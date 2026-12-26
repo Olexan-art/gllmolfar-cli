@@ -39,7 +39,14 @@
     "embeddings",
     "broken-links",
     "mcp",
-    "robots-txt"
+    "robots-txt",
+    "seo-agent",
+    "claude-code",
+    "codex",
+    "mcp-server",
+    "technical-seo",
+    "agent-skill",
+    "local-embeddings"
   ],
   "scripts": {
     "build": "node tools/build.mjs",

@@ -3,7 +3,7 @@ import { writeFileSync } from "node:fs";
 import { extname } from "node:path";
 import type { PageRecord } from "../crawl/record.js";
 import { bar, blue, cut, dim, green, link, num, padL, padR, plain, plural, red, secs, size, yellow } from "./term.js";
-import { BROKEN, CHECKS, checkOf, detail, findAll, realPairs, sectioner, mainHost, atLimit } from "./checks.js";
+import { BROKEN, CHECKS, checkOf, detail, findAll, realPairs, scoreParts, sectioner, siteScore, mainHost, atLimit, unchecked, type Found } from "./checks.js";
 import { siteHost } from "../crawl/lib/sameSite.js";
 import { previous, readPages as pagesOf, readTopics, Say, sizeOf, type Meta } from "./store.js";
 
@@ -56,11 +56,17 @@ export function scope(m: Meta): string | null {
 export function errorsData(m: Meta) {
   const pages = readPages(m.id), a = readTopics(m.id), found = findAll(pages, m, a), sec = sectioner(pages);
   const row = (c: { key: string; what: string; first: boolean; note?: string }) => { const l = found.get(c.key)!; return { check: c.key, what: c.what, pages: l.length, fix: c.first ? "first" : "later", mostly: mostly(l, sec), ...(c.key === "js" && l.length ? { note: JS_NOTE.join(" ") } : {}) }; };
-  const all = [row(BROKEN), ...CHECKS.map(row)];
-  return { crawl: m.id, site: m.site, date: m.startedAt, pages: pages.length, scope: scope(m), embeddings: !!a, checks: all.filter((c) => c.pages || c.check === "broken"), found, records: pages };
+  const all = [row(BROKEN), ...CHECKS.map(row)], { score, taken, ceiling } = scoreParts(found, pages.length, !!unchecked("orphans", m)), one = (n: number) => +n.toFixed(1);
+  return { crawl: m.id, site: m.site, date: m.startedAt, pages: pages.length, scope: scope(m), score, score_taken: { critical: one(taken.critical), speed: one(taken.speed), content: one(taken.content), technical: one(taken.technical) }, score_ceiling: one(ceiling), embeddings: !!a, checks: all.filter((c) => c.pages || c.check === "broken"), found, records: pages };
+}
+/** What a person sees: the score, and what took the rest. */
+function scoreLine(d: ReturnType<typeof errorsData>): string {
+  const lost = Object.entries(d.score_taken).filter(([, n]) => n >= 0.5).sort((a, b) => b[1] - a[1]), capped = d.score_ceiling < 100 - Object.values(d.score_taken).reduce((a, b) => a + b, 0);
+  const why = capped ? `only ${Math.floor(d.score_ceiling)}% of the pages could be read` : lost.map(([k, n]) => `${k} -${Math.round(n)}`).join(", ");
+  return `  ${d.scope ? "Score (sample)" : "Score"}: ${blue(String(d.score))} of 100${why ? dim(`   ${why}`) : ""}`;
 }
 export function showErrors(m: Meta) {
-  const d = errorsData(m), b = d.checks[0]!, rest = d.checks.slice(1), L: string[] = [""];
+  const d = errorsData(m), b = d.checks[0]!, rest = d.checks.slice(1), L: string[] = ["", scoreLine(d), ""];
   L.push(`  ${b.pages ? red(padL(num(b.pages), 3)) : green("  0")}  broken pages (4xx, 5xx, no answer, redirect loops)${b.pages ? dim(`   mostly in ${b.mostly}`) : ""}`, "");
   if (rest.length || !d.embeddings) {
     L.push(dim(`  ${padR("", 9)}  ${padR("CHECK", 10)} ${padR("WHAT", 40)} ${padL("PAGES", 6)}   MOSTLY IN`));
@@ -120,11 +126,17 @@ export function sinceData(m: Meta, before?: Meta) {
     return { check: c.key, what: c.what, new: [...a].filter((u) => !b.has(u)), fixed, still: [...a].filter((u) => b.has(u)).length, not_read: gone.length - fixed.length };
   });
   const old = new Set(was.records.map((x) => x.url));
-  return { now: m.id, before: p.id, before_date: p.startedAt, pages: read.size, pages_before: old.size, new_pages: [...read].filter((u) => !old.has(u)).length, gone_pages: whole ? [...old].filter((u) => !read.has(u)).length : null, checks: rows.filter((r) => r.new.length || r.fixed.length || r.still || r.not_read) };
+  // both scores are counted from the same checks: one made in a single crawl would move the number with nothing changed on the site
+  const part = [m, p].map((x) => !!unchecked("orphans", x)), partial = part.some(Boolean), both = now.embeddings && was.embeddings;
+  const count = (d: { found: Found; records: PageRecord[] }) => siteScore(both ? d.found : new Map([...d.found].filter(([k]) => k !== "twins")), d.records.length, partial), a = count(was), b = count(now);
+  const score = { before: a, now: b, change: b - a, sample: !!(now.scope || was.scope), left_out: [...(part[0] !== part[1] ? ["orphans", "deep"] : []), ...(now.embeddings !== was.embeddings ? ["twins"] : [])] };
+  return { now: m.id, before: p.id, before_date: p.startedAt, score, pages: read.size, pages_before: old.size, new_pages: [...read].filter((u) => !old.has(u)).length, gone_pages: whole ? [...old].filter((u) => !read.has(u)).length : null, checks: rows.filter((r) => r.new.length || r.fixed.length || r.still || r.not_read) };
 }
 export function showSince(m: Meta, before?: Meta) {
   const d = sinceData(m, before), some = d.checks.some((c) => c.not_read);
-  const L = ["", `  Crawl ${d.now} against crawl ${d.before} ${dim(`(${d.before_date.slice(0, 10)})`)}`, `  ${plural(d.pages, "page")}, was ${num(d.pages_before)} ${dim(`· ${num(d.new_pages)} new${d.gone_pages === null ? "" : `, ${num(d.gone_pages)} gone`}`)}`, "",
+  const { score: s } = d, by = `(${s.change > 0 ? "+" : ""}${s.change})`;
+  const L = ["", `  Crawl ${d.now} against crawl ${d.before} ${dim(`(${d.before_date.slice(0, 10)})`)}`,
+    `  ${s.sample ? "Score (sample)" : "Score"}: ${s.before} -> ${s.now} ${s.change > 0 ? green(by) : s.change < 0 ? yellow(by) : dim(by)}${s.left_out.length ? dim(`   without ${s.left_out.join(", ")}: only one of the two crawls has them`) : ""}`, `  ${plural(d.pages, "page")}, was ${num(d.pages_before)} ${dim(`· ${num(d.new_pages)} new${d.gone_pages === null ? "" : `, ${num(d.gone_pages)} gone`}`)}`, "",
     dim(`  ${padR("CHECK", 10)} ${padR("WHAT", 40)} ${padL("NEW", 7)} ${padL("FIXED", 7)} ${padL("STILL", 7)}${some ? padL("NOT READ", 11) : ""}`)];
   for (const c of d.checks) L.push(`  ${link(padR(c.check, 10))} ${padR(c.what, 40)} ${padL(c.new.length ? yellow(num(c.new.length)) : dim("0"), 7)} ${padL(c.fixed.length ? green(num(c.fixed.length)) : dim("0"), 7)} ${padL(num(c.still), 7)}${some ? padL(dim(num(c.not_read)), 11) : ""}`);
   const worst = d.checks.find((c) => c.new.length);

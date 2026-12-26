@@ -3,7 +3,7 @@ import { CrawlControl, crawlSite, readRobotsNow, readSitemapsNow, scopeTest } fr
 import { resolveSiteOrigin } from "../crawl/lib/resolveOrigin.js";
 import { CRAWLER_UA_TOKEN, VERSION } from "../crawl/ua.js";
 import { isRefusedUrl, REFUSED_TEXT } from "../crawl/zone.js";
-import { checkOf, CHECKS, findAll, isBroken, sectioner, unchecked } from "./checks.js";
+import { checkOf, CHECKS, findAll, isBroken, sectioner, siteScore, unchecked } from "./checks.js";
 import { JS_NOTE, next, pageRow, save, scope, smartTable, speakOf } from "./reports.js";
 import { ask, blue, choose, dim, green, interactive, Live, num, plural, red, span, yellow } from "./term.js";
 import { endRun, hear, metas, nextId, readPages, runs, Say, Writer, writeRun, type Asked, type Meta, type Run } from "./store.js";
@@ -28,25 +28,31 @@ export function address(raw: string | undefined): string {
 export const siteOf = (url: string) => new URL(url).host.replace(/^www\./, "").toLowerCase();
 const sameAsk = (a: Asked, b: Asked) => a.url === b.url && a.mode === b.mode && a.smart === b.smart && a.include.join("\n") === b.include.join("\n") && a.exclude.join("\n") === b.exclude.join("\n") && a.depth === b.depth && !a.subdomains === !b.subdomains;
 
-/** A condition of --fail-on: more pages than this, or a larger share of the pages read. */
+/** A condition of --fail-on: more pages than this, or a larger share of the pages read. For the score: lower than this. */
 export interface Limit { key: string; over: number; share: boolean }
-/** 5xx, 4xx, noindex, or any check's name; "slow:20" is more than 20 pages, "slow:5%" more than 5% of them. */
+/** 5xx, 4xx, noindex, or any check's name; "slow:20" is more than 20 pages, "slow:5%" more than 5% of them; "score:80" a score below 80. */
 export function failOn(list: string): Limit[] {
   return list.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean).map((s) => {
     const [key, n, ...more] = s.split(":") as [string, string?, ...string[]], l = n === undefined ? ["", "0", ""] : /^([0-9]+(?:[.][0-9]+)?)(%?)$/.exec(n);
+    if (key === "score") { if (!l || !l[1] || n === undefined || l[2] || more.length || Number(l[1]) > 100) throw new Say("--fail-on score takes the lowest score you accept, from 0 to 100, like score:80."); return { key, over: Number(l[1]), share: false }; }
     if (key === "twins") throw new Say("--fail-on cannot check twins: they need the pages read by a model, which happens after the crawl.", "gllmolfar twins --json");
-    if (!/^(4xx|5xx|noindex)$/.test(key) && !checkOf(key)) throw new Say(`--fail-on does not know "${key}". It takes 4xx, 5xx, noindex, broken, ${CHECKS.filter((c) => c.key !== "twins").map((c) => c.key).join(", ")}.`);
+    if (!/^(4xx|5xx|noindex)$/.test(key) && !checkOf(key)) throw new Say(`--fail-on does not know "${key}". It takes score:80, 4xx, 5xx, noindex, broken, ${CHECKS.filter((c) => c.key !== "twins").map((c) => c.key).join(", ")}.`);
     if (!l || more.length) throw new Say(`--fail-on ${s}: after the colon comes a number of pages or a share, like ${key}:20 or ${key}:5%.`);
     return { key, over: Number(l[1]), share: l[2] === "%" };
   });
 }
-export function failures(limits: Limit[], m: Meta): { hits: Array<{ key: string; pages: number }>; skipped: Array<{ key: string; why: string }> } {
+export interface Hit { key: string; pages?: number; score?: number; below?: number }
+const hitText = (h: Hit) => (h.score === undefined ? plural(h.pages!, "page") : `${h.score}, lower than ${h.below}`);
+export function failures(limits: Limit[], m: Meta): { hits: Hit[]; skipped: Array<{ key: string; why: string }> } {
   if (!limits.length) return { hits: [], skipped: [] };
   const pages = readPages(m.id), found = findAll(pages, m, null);
   const n = (k: string) => k === "4xx" ? pages.filter((p) => p.status >= 400 && p.status < 500 && p.status !== 429 && !p.challenge).length : k === "5xx" ? pages.filter((p) => (p.status >= 500 || p.status === 0) && !p.challenge).length
     : k === "noindex" ? pages.filter((p) => /noindex/i.test(p.indexabilityStatus)).length : found.get(k)!.length;
   return {
-    hits: limits.map((l) => ({ l, key: l.key, pages: n(l.key) })).filter((x) => (x.l.share ? (100 * x.pages) / pages.length : x.pages) > x.l.over).map(({ key, pages: c }) => ({ key, pages: c })),
+    hits: limits.flatMap((l): Hit[] => {
+      if (l.key === "score") { const score = siteScore(found, pages.length, !!unchecked("orphans", m)); return score < l.over ? [{ key: l.key, score, below: l.over }] : []; }
+      const c = n(l.key); return (l.share ? (100 * c) / pages.length : c) > l.over ? [{ key: l.key, pages: c }] : [];
+    }),
     skipped: limits.flatMap(({ key }) => { const why = unchecked(key, m); return why ? [{ key, why }] : []; }),
   };
 }
@@ -169,9 +175,9 @@ export async function crawl(a: Args): Promise<number> {
     if (subs.size) say(`  ${dim("Links to subdomains, not read:")} ${[...subs].slice(0, 3).join(", ")}${subs.size > 3 ? ` and ${subs.size >= 100 ? "many" : subs.size - 3} more` : ""}. ${dim("To read them too: --subdomains")}`);
     const s = stopped ? null : scope(meta); if (s && !asked.smart) say(dim(`  ${s}`));
     if (a.out) say(`  ${green("Saved")} to ${a.out}`);
-    for (const h of hits) say(red(`  --fail-on ${h.key}: ${plural(h.pages, "page")}`));
+    for (const h of hits) say(red(`  --fail-on ${h.key}: ${hitText(h)}`));
     say(next("gllmolfar errors", asked.smart && !stopped ? "· the numbers in brackets are a 90% range" : ""));
-  } else for (const h of hits) process.stderr.write(`gllmolfar: ${h.key}: ${plural(h.pages, "page")}\n`);
+  } else for (const h of hits) process.stderr.write(`gllmolfar: ${h.key}: ${hitText(h)}\n`);
   if (stopped) return 130;
   // a check that could not be made is not a check that passed
   if (!hits.length && skipped.length) { process.stderr.write(skipped.map((x) => `gllmolfar: --fail-on ${x.key} was not checked: ${x.why}\n`).join("")); return 1; }

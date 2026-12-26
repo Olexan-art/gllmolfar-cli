@@ -459,7 +459,8 @@ async function fetchFollowing(
   // redirect from a public site to a private address is not followed (a URL from a file, or a site's open
   // redirect, must not make this computer call its own network)
   const home = hostKey(url);
-  for (let hop = 0; hop < 10; hop++) {
+  // ten redirects and the page they lead to, as Googlebot does
+  for (let hop = 0; hop <= 10; hop++) {
     let res: Response;
     if (!(await mayFetch(site, current))) return { chain, res: null, finalUrl: current, error: hop ? "Redirect to a private address" : "The name now leads to a private address" };
     // A refused host (./zone.ts) is never requested, the first hop or a redirect target
@@ -481,12 +482,14 @@ async function fetchFollowing(
       await res.body?.cancel().catch(() => undefined);
       const to = resolveUrl(loc, current);
       if (stay && siteHost(to) !== siteHost(url)) return { chain, res: null, finalUrl: to, firstAt, left: res };
+      // an address it has been at already: no visitor ever arrives, and the site is not asked again
+      if (chain.some((s) => s.url === to)) return { chain, res: null, finalUrl: to, error: "Redirect loop", firstAt };
       current = to;
       continue;
     }
     return { chain, res, finalUrl: current, firstAt };
   }
-  return { chain, res: null, finalUrl: current, error: "Redirect loop (10 hops)", firstAt };
+  return { chain, res: null, finalUrl: current, error: "Too many redirects (more than 10)", firstAt };
 }
 
 function blankRecord(url: string): PageRecord {
@@ -646,7 +649,7 @@ async function loadPage(url: string, env: PageEnv): Promise<{ rec: PageRecord; r
     if (!res) {
       rec.error = error;
       // A redirect whose destination failed still reports the redirect.
-      if (chain.length) { rec.status = chain[0].status; rec.statusText = statusText(rec.status); rec.redirectFinalStatus = 0; }
+      if (chain.length) { rec.status = chain[0].status; rec.statusText = statusText(rec.status); rec.redirectFinalStatus = 0; rec.indexabilityStatus = "Redirected"; rec.responseMs = (got.firstAt ?? Date.now()) - t0; }
       return { rec, raw, rendered: renderedHtml };
     }
     if (chain.length) {

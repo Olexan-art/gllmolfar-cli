@@ -55,13 +55,13 @@ export function scope(m: Meta): string | null {
 
 export function errorsData(m: Meta) {
   const pages = readPages(m.id), a = readTopics(m.id), found = findAll(pages, m, a), sec = sectioner(pages);
-  const row = (c: { key: string; what: string; first: boolean; note?: string }) => { const l = found.get(c.key)!; return { check: c.key, what: c.what, pages: l.length, fix: c.first ? "first" : "later", mostly: mostly(l, sec) }; };
+  const row = (c: { key: string; what: string; first: boolean; note?: string }) => { const l = found.get(c.key)!; return { check: c.key, what: c.what, pages: l.length, fix: c.first ? "first" : "later", mostly: mostly(l, sec), ...(c.key === "js" && l.length ? { note: JS_NOTE.join(" ") } : {}) }; };
   const all = [row(BROKEN), ...CHECKS.map(row)];
   return { crawl: m.id, site: m.site, date: m.startedAt, pages: pages.length, scope: scope(m), embeddings: !!a, checks: all.filter((c) => c.pages || c.check === "broken"), found, records: pages };
 }
 export function showErrors(m: Meta) {
   const d = errorsData(m), b = d.checks[0]!, rest = d.checks.slice(1), L: string[] = [""];
-  L.push(`  ${b.pages ? red(padL(num(b.pages), 3)) : green("  0")}  broken pages (4xx, 5xx, no answer)${b.pages ? dim(`   mostly in ${b.mostly}`) : ""}`, "");
+  L.push(`  ${b.pages ? red(padL(num(b.pages), 3)) : green("  0")}  broken pages (4xx, 5xx, no answer, redirect loops)${b.pages ? dim(`   mostly in ${b.mostly}`) : ""}`, "");
   if (rest.length || !d.embeddings) {
     L.push(dim(`  ${padR("", 9)}  ${padR("CHECK", 10)} ${padR("WHAT", 40)} ${padL("PAGES", 6)}   MOSTLY IN`));
     const line = (c: { check: string; what: string; pages: number; fix: string; mostly: string }) => L.push(`  ${c.fix === "first" ? yellow("fix first") : dim("later    ")}  ${link(padR(c.check, 10))} ${padR(c.what, 40)} ${padL(num(c.pages), 6)}   ${dim(c.mostly)}`);
@@ -87,7 +87,7 @@ export function errorPages(m: Meta, key: string) {
   // a broken page is repaired on the pages that link to it, so those are named
   const from = new Map<string, string[]>();
   if (key === "broken" || key === "redirects") { const want = new Set(list.map((p) => p.url)); for (const p of d.records) for (const u of p.internalOutlinks) if (want.has(u)) { const l = from.get(u) ?? []; if (l.length < 5 && !l.includes(p.url)) l.push(p.url); from.set(u, l); } }
-  return { check: c, scope: d.scope, total: list.length, pages: list.map((p) => ({ url: p.url, detail: detail(key, p), links_in: p.inlinks, ...(from.has(p.url) ? { linked_from: from.get(p.url)! } : {}) })) };
+  return { check: c, scope: d.scope, total: list.length, ...(key === "js" && list.length ? { note: JS_NOTE.join(" ") } : {}), pages: list.map((p) => ({ url: p.url, detail: detail(key, p), links_in: p.inlinks, ...(from.has(p.url) ? { linked_from: from.get(p.url)! } : {}) })) };
 }
 export function showErrorPages(m: Meta, key: string, top: number, file?: string) {
   const d = errorPages(m, key), w = Math.max(40, size().cols - 16);

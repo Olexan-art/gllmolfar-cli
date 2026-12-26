@@ -115,6 +115,7 @@ export async function embedHeadings(m: Meta, a: Args): Promise<Headings> {
     const s = documentSections({ bodyText: body, h2: p.h2 }, 1000, 1, tpl)[0];
     texts.push({ url: p.url, at: i * 2, prompt: documentPrompt({ title: p.title, h1: p.h1, metaDescription: p.metaDescription }) }, { url: p.url, at: i * 2 + 1, prompt: s?.prompt ?? documentPrompt({ bodyText: body }, 1000) });
   });
+  let beatAt = 0; const beat = () => { const t = Date.now(); if (t - beatAt < 1000) return; beatAt = t; writeRun({ pid: process.pid, id: m.id, site: m.site, state: "embedding", pages: done >> 1, total: pages.length, left: done ? ((texts.length - done) * (t - t0)) / 1000 / done : null, at: t }); };
   const got = new Array<Float32Array>(texts.length), halt = () => { if (stop) process.exit(130); stop = true; }; process.on("SIGINT", halt); process.on("SIGTERM", halt);
   const draw = () => { if (!tty) return; const left = done ? ((texts.length - done) * (Date.now() - t0)) / 1000 / done : null; live.draw(["", `  ${bar(done / texts.length, 60)}  ${num(done >> 1)} ${dim("of")} ${num(pages.length)}`, `  ${done ? `comparing what a title promises with what the page says${left === null || left < 1 ? "" : ` · about ${span(left)} left`}` : note}`, ...(size().rows > 16 ? print.lines() : [])]); };
   const timer = tty && moving() ? setInterval(draw, 90) : undefined;
@@ -122,12 +123,12 @@ export async function embedHeadings(m: Meta, a: Args): Promise<Headings> {
     const line = [...texts].sort((x, y) => x.prompt.length - y.prompt.length);
     for (let i = 0; i < line.length && !stop; i += e.batch) {
       const b = line.slice(i, i + e.batch), v = await e.embed(b.map((x) => x.prompt)); b.forEach((x, k) => { got[x.at] = v[k]!; });
-      print.show(b[0]!.url, v[0]!); done += b.length; draw(); await new Promise((r) => setImmediate(r));
+      print.show(b[0]!.url, v[0]!); done += b.length; draw(); beat(); await new Promise((r) => setImmediate(r));
     }
     if (stop) throw new Say("Stopped. The next run starts from the beginning.", undefined, 130);
     const heads = sameScale(pages.map((_, i) => got[i * 2]!), shared), bodies = sameScale(pages.map((_, i) => got[i * 2 + 1]!), shared);
     const h: Headings = { model: e.model, fit: Object.fromEntries(pages.map((p, i) => [p.url, +dot(heads[i]!, bodies[i]!).toFixed(3)])) };
     saveHeadings(m.id, h); clearInterval(timer); if (tty) live.draw([]);
     return h;
-  } finally { clearInterval(timer); live.end(); process.off("SIGINT", halt); process.off("SIGTERM", halt); await e.dispose?.(); }
+  } finally { clearInterval(timer); live.end(); endRun(m.id); process.off("SIGINT", halt); process.off("SIGTERM", halt); await e.dispose?.(); }
 }

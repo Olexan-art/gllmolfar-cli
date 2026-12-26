@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.2 (2026-12-26)
+
+- Redirect loops, and chains of more than ten redirects, are broken pages now, with the pages that link to them. They were counted as usual redirects. A loop is left as soon as an address comes back
+- `--fail-on broken` catches loops too; `4xx,5xx` does not, a loop answers with 3xx
+- Over MCP an agent has the reports of the model: the topic map, pages far from the subject, titles that do not fit. It can ask the model to read a crawl, and crawl only a part of a site
+- With `--json` the check `js` says why the pages are empty and what can open them
+- `gllmolfar status` shows `embed --view headings` while it reads
+
 ## 0.2.1 (2026-12-26)
 
 - A new check, `js`: pages that come empty from the server and get their text only when JavaScript runs. They were counted as thin pages and pages without H1 before, so `--fail-on thin` and `noh1` no longer count them; use `--fail-on js`

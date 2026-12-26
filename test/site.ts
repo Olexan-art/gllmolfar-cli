@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net";
 export interface Site { url: string; hits: Map<string, number>; agents: Set<string>; close(): Promise<void> }
 const words = (seed: string, n: number) => Array.from({ length: n }, (_, i) => `${seed}${i % 17} word${(i * 7) % 31}`).join(" ");
 
-export async function site(o: { products?: number; robots?: string | null; delay?: number; badEvery?: number; sections?: boolean; found?: boolean } = {}): Promise<Site> {
+export async function site(o: { products?: number; robots?: string | null; delay?: number; badEvery?: number; sections?: boolean; found?: boolean; loops?: boolean } = {}): Promise<Site> {
   const N = o.products ?? 30, hits = new Map<string, number>(), agents = new Set<string>();
   const html = (title: string, body: string, head = "") => `<!doctype html><html lang="en"><head><title>${title}</title><meta name="description" content="About ${title}">${head}</head><body><nav><a href="/">Home</a><a href="/about">About</a><a href="/blog/">Blog</a><a href="/shop/">Shop</a></nav><main><h1>${title}</h1>${body}</main></body></html>`;
   const server: Server = createServer((q, r) => {
@@ -14,7 +14,11 @@ export async function site(o: { products?: number; robots?: string | null; delay
     const base = `http://${q.headers.host}`;
     if (path === "/robots.txt") return o.robots === null ? send(404, "") : send(200, o.robots ?? `User-agent: *\nDisallow: /private/\nSitemap: ${base}/sitemap.xml\n`, { "content-type": "text/plain" });
     if (path === "/sitemap.xml") return send(200, `<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${["/", "/about", "/blog/", "/shop/", ...Array.from({ length: 5 }, (_, i) => `/blog/post-${i}`), ...Array.from({ length: N }, (_, i) => `/shop/item-${i}`)].map((p) => `<url><loc>${base}${p}</loc></url>`).join("")}</urlset>`, { "content-type": "application/xml" });
-    if (path === "/") return send(200, html("Small shop", `<p>${words("home", 80)}</p><a href="/old">Old</a><a href="/gone">Gone</a><a href="/hidden">Hidden</a><a href="/private/x">Private</a><a href="http://example.invalid/">Plain</a>`));
+    if (path === "/") return send(200, html("Small shop", `<p>${words("home", 80)}</p><a href="/old">Old</a><a href="/gone">Gone</a><a href="/hidden">Hidden</a><a href="/private/x">Private</a><a href="http://example.invalid/">Plain</a>${o.loops ? '<a href="/loop-1">Loop</a><a href="/two-1">Two</a><a href="/self">Self</a><a href="/hops-1">Hops</a>' : ""}`));
+    // a circle of 12, a circle of 2, a page that sends to itself, and ten redirects that do arrive
+    const loop = /^\/(loop|two|hops)-(\d+)$/.exec(path), last = { loop: 12, two: 2, hops: 11 }[loop?.[1] ?? ""];
+    if (o.loops && loop && last) return loop[1] === "hops" && +loop[2]! === last ? send(200, html("Arrived", `<p>${words("arrived", 90)}</p>`)) : send(302, "", { location: `/${loop[1]}-${(+loop[2]! % last) + 1}` });
+    if (o.loops && path === "/self") return send(302, "", { location: "/self" });
     if (path === "/about") return send(200, html("About us", `<p>${words("about", 90)}</p>`));
     if (path === "/gone" && o.found) return send(200, html("Found again", `<p>${words("found", 90)}</p>`));
     if (path === "/hidden") return send(200, html("Hidden", `<p>${words("hidden", 60)}</p>`, '<meta name="robots" content="noindex">'));

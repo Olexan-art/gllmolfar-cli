@@ -4,9 +4,11 @@ import { createInterface } from "node:readline";
 import { VERSION } from "../crawl/ua.js";
 import { baseOf, models, openrouterKey } from "./embed.js";
 import { address, siteOf } from "./crawl.js";
+import { first, headingsData, mapData, siteData } from "./views.js";
 import { choose, dim, green, interactive, link, num, plain } from "./term.js";
 import { crawlsData, depthData, errorPages, errorsData, pathOf, rankData, sectionsData, sinceData, smartRows, topicsData } from "./reports.js";
-import { metas, pickCrawl, readTopics, runs, Say, saveConfig, tell, type Meta } from "./store.js";
+import { CHECKS } from "./checks.js";
+import { metas, pickCrawl, readHeadings, readTopics, runs, Say, saveConfig, tell, type Meta } from "./store.js";
 import { settings } from "./parts.js";
 import { hostOf, remoteCommand, target } from "./remote.js";
 import { BIN, lastWords, launch } from "./detach.js";
@@ -48,27 +50,35 @@ export async function connect(o: { on?: string; to?: string }): Promise<number> 
 
 /* ---------- mcp: JSON-RPC, one message a line ---------- */
 const str = (description: string) => ({ type: "string", description }), int = (description: string) => ({ type: "integer", description });
+const list = (description: string) => ({ type: "array", items: { type: "string" }, description });
 const which = { site: str("Site, e.g. example.com. The newest crawl of it. Omit for the newest crawl of all"), crawl: int("Id of a saved crawl, from list_crawls") };
 const tool = (name: string, description: string, properties: Record<string, unknown> = {}, required: string[] = [], readOnlyHint = true) => ({ name, description, inputSchema: { type: "object", properties, required, additionalProperties: false }, annotations: { readOnlyHint, openWorldHint: !readOnlyHint } });
 export const TOOLS = [
-  tool("crawl_site", "Start reading a website. Returns at once; ask crawl_status until it is done. It obeys robots.txt and reads up to 5 pages a second. Only crawl a site the person asked about. For a site of many thousand pages use smart: it reads a part and estimates how many pages of each address pattern have a problem.", { url: str("Address of the site"), smart: { type: "boolean", description: "Read a part and find where the problems are" }, max_pages: int("Stop after this many pages"), subdomains: { type: "boolean", description: "Read blog.example.com and other subdomains too" } }, ["url"], false),
-  tool("crawl_status", "Crawls running now: pages read, pages known, seconds left. An empty list means none is running."),
+  tool("crawl_site", "Start reading a website. Returns at once; ask crawl_status until it is done. It obeys robots.txt and reads up to 5 pages a second. Only crawl a site the person asked about. For a site of many thousand pages use smart: it reads a part and estimates how many pages of each address pattern have a problem.", { url: str("Address of the site"), smart: { type: "boolean", description: "Read a part and find where the problems are" }, max_pages: int("Stop after this many pages"), subdomains: { type: "boolean", description: "Read blog.example.com and other subdomains too" }, mode: { type: "string", enum: ["both", "spider", "sitemap"], description: "Links and sitemap, links only, sitemap only. both by default" }, include: list("Read only addresses that match one of these regular expressions, e.g. /blog/"), exclude: list("Do not read addresses that match one of these regular expressions"), depth: int("Not deeper than this many clicks from the start page"), slow: { type: "boolean", description: "One page at a time, for a weak server" }, fresh: { type: "boolean", description: "Start over instead of going on with a crawl that was stopped" } }, ["url"], false),
+  tool("crawl_status", "What is running now, crawls and the model that reads pages (state embedding): pages read, pages known, seconds left. An empty list means nothing is running."),
   tool("control_crawl", "Pause, resume or stop a running crawl. A stopped crawl keeps its pages and goes on when it is started again.", { action: { type: "string", enum: ["pause", "resume", "stop"] }, crawl: int("Id of the crawl; omit when one is running") }, ["action"], false),
   tool("list_crawls", "Saved crawls, newest first."),
   tool("get_errors", "What is wrong with the site: each check with its number of pages, whether to fix it first or later, and the section where most of them are. Start here.", which),
-  tool("get_error_pages", "The pages of one check from get_errors. For broken pages and redirects, linked_from names the pages to edit.", { ...which, check: str("The check's name from get_errors, e.g. broken, slow, twins"), limit: int("How many pages, 50 by default") }, ["check"]),
+  tool("get_error_pages", "The pages of one check from get_errors. For broken pages and redirects, linked_from names the pages to edit.", { ...which, check: { type: "string", enum: ["broken", ...CHECKS.map((c) => c.key)], description: "The check's name from get_errors" }, limit: int("How many pages, 50 by default") }, ["check"]),
   tool("compare_with_last", "What is new, fixed and still there since the crawl before.", which),
   tool("get_sections", "Sections of the site: share of link weight, pages, broken pages, share slower than one second, usual answer time. With by_depth: the same weight by clicks from the home page.", { ...which, by_depth: { type: "boolean" } }),
   tool("get_pagerank", "Internal PageRank: pages with the most link weight.", { ...which, limit: int("How many pages, 20 by default") }),
-  tool("get_topics", "Topics of the site found by embeddings, and pairs of pages that say the same. Needs `gllmolfar topics` to have been run for the crawl.", which),
+  tool("read_with_model", "Lets a small model on this computer read the pages of a saved crawl, for get_topics, get_topic_map and get_site_fit (what: topics) or get_headings (what: headings). Takes minutes; returns at once, ask crawl_status. The model is installed by the person: gllmolfar add embed.", { ...which, what: { type: "string", enum: ["topics", "headings"] } }, ["what"], false),
+  tool("get_topics", "Topics of the site, and pairs of pages that say the same. Needs read_with_model topics once for the crawl.", { ...which, limit: int("How many pairs, 50 by default") }),
+  tool("get_topic_map", "Every page with its topic and its place on the map of topics (x and y from 0 to 1). Needs read_with_model topics.", { ...which, limit: int("How many pages, 50 by default") }),
+  tool("get_site_fit", "How close each page is to the subject of the site, the farthest first. off_topic marks those far from it: a place to look, not always a mistake. Needs read_with_model topics.", { ...which, limit: int("How many pages, 50 by default") }),
+  tool("get_headings", "Pages whose title and H1 do not say what the page says, the worst first. Needs read_with_model headings.", { ...which, limit: int("How many pages, 50 by default") }),
 ];
+const many = (v: unknown): string[] => (Array.isArray(v) ? v : v === undefined || v === null ? [] : [v]).map(String);
 export async function runTool(name: string, a: Record<string, any>): Promise<unknown> {
   const m = (): Meta => pickCrawl({ id: a.crawl === undefined ? undefined : String(a.crawl), site: a.site });
   const lim = (d: number) => Math.max(1, Math.min(500, Number(a.limit) || d));
+  const read = (what: "topics" | "headings"): Meta => { const x = m(); if (!(what === "topics" ? readTopics(x.id) : readHeadings(x.id))) throw new Say(`The model has not read crawl ${x.id} for this yet. Call read_with_model with what: ${what}, crawl: ${x.id}.`); return x; };
   switch (name) {
     case "crawl_site": {
       const url = address(String(a.url ?? "")), busy = runs().find((r) => r.site === siteOf(url)); if (busy) return { already_running: busy };
-      const args = ["crawl", url, "--quiet", ...(a.smart ? ["--smart"] : []), ...(a.subdomains ? ["--subdomains"] : []), ...(Number(a.max_pages) > 0 ? ["--max", String(Math.floor(a.max_pages))] : [])];
+      const args = ["crawl", url, "--quiet", ...(a.smart ? ["--smart"] : []), ...(a.subdomains ? ["--subdomains"] : []), ...(Number(a.max_pages) > 0 ? ["--max", String(Math.floor(a.max_pages))] : []),
+        ...(a.mode ? [`--mode=${a.mode}`] : []), ...many(a.include).map((x) => `--include=${x}`), ...many(a.exclude).map((x) => `--exclude=${x}`), ...(Number(a.depth) > 0 ? ["--depth", String(Math.floor(a.depth))] : []), ...(a.slow ? ["--slow"] : []), ...(a.fresh ? ["--fresh"] : [])];
       const r = await launch(args);
       if (r.state !== "ended") return { started: true, site: siteOf(url), ...(r.state === "slow" ? { note: "The site is slow to answer." } : {}), next: "crawl_status" };
       if (r.code) throw new Say(r.said || `The crawl ended with code ${r.code}.`);
@@ -82,7 +92,18 @@ export async function runTool(name: string, a: Record<string, any>): Promise<unk
     case "compare_with_last": { const d = sinceData(m()); return { ...d, checks: d.checks.map((c) => ({ ...c, new: c.new.length, fixed: c.fixed.length, new_examples: c.new.slice(0, 10) })) }; }
     case "get_sections": return a.by_depth ? depthData(m()) : sectionsData(m()).slice(0, 50);
     case "get_pagerank": return rankData(m()).slice(0, lim(20));
-    case "get_topics": { const x = m(); if (!readTopics(x.id)) throw new Say(`Crawl ${x.id} has no topics yet. The person runs: gllmolfar topics --id ${x.id}`); const d = topicsData(x); return { ...d, twins_total: d.twins.length, twins: d.twins.slice(0, 50) }; }
+    case "read_with_model": {
+      if (!/^(topics|headings)$/.test(a.what)) throw new Say("what is topics or headings.");
+      const x = m(), busy = runs().find((r) => r.id === x.id); if (busy) return { already_running: busy };
+      const r = await launch([...(a.what === "topics" ? ["topics"] : ["embed", "--view", "headings"]), "--id", String(x.id), "--quiet"]);
+      if (r.state !== "ended") return { started: true, crawl: x.id, next: "crawl_status" };
+      if (r.code) throw new Say(r.said || `It ended with code ${r.code}.`);
+      return { done: true, crawl: x.id, next: a.what === "topics" ? "get_topics" : "get_headings" };
+    }
+    case "get_topics": { const d = topicsData(read("topics")); return { ...d, twins_total: d.twins.length, twins: d.twins.slice(0, lim(50)) }; }
+    case "get_topic_map": { const d = mapData(read("topics")); return { ...first(d, lim(50)), twins_total: d.twins.length, twins: d.twins.slice(0, 10) }; }
+    case "get_site_fit": return first(siteData(read("topics")), lim(50));
+    case "get_headings": { const x = read("headings"); return first(headingsData(x, readHeadings(x.id)!), lim(50)); }
     default: throw new Say(`There is no tool ${name}.`);
   }
 }

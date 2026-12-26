@@ -95,7 +95,7 @@ gllmolfar connect                 # gives the crawler to Claude Code, Codex or H
 gllmolfar explain --use ollama    # a model reads the report and says what to fix first
 ```
 
-An agent gets ten tools: start a crawl, watch it, read errors, sections, link weight, topics. `explain` sends the model the report (counts, sections, a few addresses), never the pages.
+Over MCP an agent can do what you do in the console: start a crawl, watch it, read errors, sections, link weight, topics, look-alike pages, titles that do not fit. It does not install, update or remove anything. `explain` sends the model the report (counts, sections, a few addresses), never the pages.
 
 ## A crawler on a server, you on a laptop
 
@@ -113,7 +113,7 @@ It is plain SSH: no port to open, no account, no new password. GLLmolfar must be
 0 3 * * 0  gllmolfar crawl https://example.com --quiet --out /var/seo/pages.csv
 ```
 ```yaml
-- run: npx -y gllmolfar crawl $PREVIEW_URL --max 300 --fail-on 4xx,5xx
+- run: npx -y gllmolfar crawl $PREVIEW_URL --max 300 --fail-on broken
 ```
 
 `--fail-on` takes the names of checks, with a limit when you need one: `broken,slow:5%,thin:20` means any broken page, more than 5% slow ones, more than 20 thin ones. A check that the crawl could not make (pages without links after a crawl with `--max`) does not pass: the code is `1`.
@@ -134,7 +134,7 @@ Each subdomain is read under its own robots.txt. Only robots.txt and sitemap fil
 
 ## How it behaves on a site
 
-It signs itself `GLLmolfar-CLI/0.2.1 (linux; user-initiated; +https://github.com/Olexan-art/gllmolfar-cli)`.
+It signs itself `GLLmolfar-CLI/0.2.2 (linux; user-initiated; +https://github.com/Olexan-art/gllmolfar-cli)`.
 
 | Rule | What it does |
 |---|---|

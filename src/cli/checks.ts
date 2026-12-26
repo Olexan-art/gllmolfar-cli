@@ -5,7 +5,8 @@ import { isCdnServiceUrl } from "../crawl/serviceUrl.js";
 import { urlLang } from "../crawl/locales.js";
 import { withoutTracking } from "../crawl/tracking.js";
 import { samePageSeries } from "../crawl/pagination.js";
-import { mapSection } from "../crawl/mapSection.js";
+import { hostSection } from "../crawl/mapSection.js";
+import { siteHost } from "../crawl/lib/sameSite.js";
 import type { Analysis, CannibalPair } from "../topics/analyze.js";
 import type { Meta } from "./store.js";
 
@@ -39,9 +40,11 @@ export const isBroken = (p: PageRecord) => !p.challenge && (p.status === 0 || bo
 const ok = (p: PageRecord) => p.status === 200 && p.isHtml && !p.challenge && !bodyUnread(p);
 const lang = (p: PageRecord) => urlLang(p.url) || (p.lang || "").slice(0, 2).toLowerCase();
 
+/** The host a crawl is about: where its start page is. */
+export const mainHost = (pages: PageRecord[]) => siteHost((pages.find((p) => p.source === "start") ?? pages[0])?.url ?? "") ?? "";
 /** The section of an address: its first folder, the folder's own page included; a page beside the home page is "/". */
 export function sectioner(pages: PageRecord[]): (url: string) => string {
-  const known = new Set(pages.map((p) => mapSection(p.url)));
+  const main = mainHost(pages), mapSection = (u: string) => hostSection(u, main), known = new Set(pages.map((p) => mapSection(p.url)));
   return (url) => {
     const s = mapSection(url); if (s !== "/") return s;
     let seg: string[]; try { seg = new URL(url).pathname.split("/").filter(Boolean); } catch { return s; }
@@ -60,11 +63,21 @@ export function realPairs(a: Analysis | null, pages: PageRecord[]): CannibalPair
   });
 }
 
+/** A crawl that ended at its limit. The queue may be empty then: past the limit nothing is put in it. */
+export const atLimit = (s: Meta["summary"]) => !!s && (!!s.leftInQueue || (s.limit > 0 && s.crawled >= s.limit));
+const whole = (m: Pick<Meta, "summary" | "state">) => m.state === "done" && !atLimit(m.summary) && m.summary?.order !== "smart", byLinks = (m: Pick<Meta, "summary" | "state">) => whole(m) && m.summary?.mode !== "sitemap" && m.summary?.mode !== "list";
+/** Why a check has no answer for this crawl; null when it has one. Zero pages found is then not good news. */
+export function unchecked(key: string, m: Pick<Meta, "summary" | "state">): string | null {
+  if (key === "orphans" || key === "deep") return byLinks(m) ? null : "it needs a crawl of the whole site by links";
+  if (key === "sitemap") return !whole(m) ? "it needs a crawl of the whole site" : m.summary?.sitemapComplete ? null : "the sitemap was not read whole";
+  return null;
+}
+
 export type Found = Map<string, PageRecord[]>;
 export function findAll(all: PageRecord[], meta: Pick<Meta, "summary" | "state">, analysis: Analysis | null): Found {
-  const pages = all.filter((p) => !isCdnServiceUrl(p.url)), good = pages.filter(ok), open = good.filter((p) => p.indexable);
+  const pages = all.filter((p) => !isCdnServiceUrl(p.url)), main = mainHost(all), good = pages.filter(ok), open = good.filter((p) => p.indexable);
   const groups = (key: (p: PageRecord) => string) => { const m = new Map<string, PageRecord[]>(); for (const p of open) { const k = key(p); if (k) { const g = m.get(k); if (g) g.push(p); else m.set(k, [p]); } } return [...m.values()].filter((g) => g.length > 1).flat(); };
-  const s = meta.summary, whole = meta.state === "done" && !s?.leftInQueue && s?.order !== "smart", links = whole && s?.mode !== "sitemap" && s?.mode !== "list";
+  const has = (k: string) => !unchecked(k, meta);
   const twin = new Set(realPairs(analysis, pages).flatMap((x) => [x.a, x.b]));
   const upgrade = (p: PageRecord) => p.url.replace(/^http:/, "https:") === p.finalUrl;
   const f: Record<string, PageRecord[]> = {
@@ -81,9 +94,9 @@ export function findAll(all: PageRecord[], meta: Pick<Meta, "summary" | "state">
     closed: good.filter((p) => !p.indexable),
     nofollow: good.filter((p) => p.nofollowOutlinks > 0),
     // these three need the whole site: over a part of it they would accuse pages the crawl simply had not reached
-    orphans: links ? open.filter((p) => p.inlinks === 0 && p.depth !== 0) : [],
-    sitemap: whole && s?.sitemapComplete ? open.filter((p) => !p.inSitemap) : [],
-    deep: links ? good.filter((p) => p.depth !== null && p.depth >= 4) : [],
+    orphans: has("orphans") ? open.filter((p) => p.inlinks === 0 && p.depth !== 0) : [],
+    sitemap: has("sitemap") ? open.filter((p) => !p.inSitemap && siteHost(p.url) === main) : [],
+    deep: has("deep") ? good.filter((p) => p.depth !== null && p.depth >= 4) : [],
     schema: good.filter((p) => (p.schemaErrors?.length ?? 0) > 0),
     nodesc: open.filter((p) => !p.metaDescription),
     samedesc: groups((p) => (p.metaDescription ? langTextKey(lang(p), p.metaDescription.trim().toLowerCase()) : "")),

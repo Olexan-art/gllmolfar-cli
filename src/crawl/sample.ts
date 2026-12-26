@@ -1,12 +1,8 @@
 /**
- * The smart crawl. On a site of millions of pages a crawl of 10,000-30,000 cannot read everything, so it reads
- * where problems are: the URLs found so far are grouped by their pattern (armOf), every pattern is read once, and
- * then each next page comes from the pattern a Thompson draw expects the most problems in (Beta posterior on "this
- * page has a problem", with a prior from the whole crawl's rate). One page in EXPLORE goes to the shallowest URL
- * waiting, so the crawl keeps finding new patterns the way a visitor would. Thompson found 38% of the problem
- * pages against 21% in crawl order and 9% at random; it found no more kinds of problem, only more of them. A flat
- * prior overstated the totals by up to ninety times, so the prior is the crawl's own rate, strength PRIOR_N. Pure:
- * no I/O. The frontier holds a SmartPool instead of its FIFO; the crawl tells it each page's verdict (feedback).
+ * The smart crawl. A site of millions of pages cannot be read whole, so it is read where its problems are: the
+ * addresses found so far are grouped by pattern, and the next page comes from the pattern that promises the most
+ * problems (Thompson sampling). Some picks go to the shallowest address waiting, so new patterns keep being found.
+ * Pure: no I/O. The frontier holds a SmartPool instead of its FIFO; the crawl tells it each page's verdict (feedback).
  */
 import type { PageRecord } from "./record.js";
 import { langTextKey } from "./rules.js";
@@ -16,8 +12,8 @@ export type PoolItem = { url: string; depth: number };
 export const EXPLORE = 8;
 export const PRIOR_N = 10;
 /**
- * A pattern is settled once its reads pin its rate down - SETTLE_N reads and a 90% range narrower than SETTLE_W
- * either side. A settled pattern is not drawn while an unsettled one waits.
+ * A pattern is settled once enough of it was read to know its share of problems. A settled pattern waits while an
+ * unsettled one has pages.
  */
 /**
  * A sample sees a duplicate only when it reads both pages, so it saw almost none. Once a page is read, the waiting
@@ -234,11 +230,7 @@ export class SmartPool {
     return it;
   }
 
-  /**
-   * The next URL: an unread pattern first (while they are under a third of the picks: on a site of thousands of
-   * patterns reading each once would be the whole budget), every EXPLORE-th the shallowest waiting, else the
-   * Thompson draw.
-   */
+  /** The next URL: a pattern nobody read yet, now and then the shallowest page waiting, else the most promising pattern. */
   take(): PoolItem | undefined {
     if (!this.n) return undefined;
     this.picks++;
@@ -268,7 +260,7 @@ export class SmartPool {
   }
 
 
-  /** The spread of the pattern's rate, sqrt(r(1-r)) with the reads' own rate. */
+  /** How far the pattern's own reads differ. */
   private spread(a: Arm): number { const r = (0.5 + a.bad) / (1 + a.read); return Math.sqrt(r * (1 - r)); }
   private settled(a: Arm): boolean {
     if (a.read < SETTLE_N) return false;
@@ -301,15 +293,11 @@ export class SmartPool {
     return { found, read: this.reads, bad: this.bads };
   }
   /**
-   * Per pattern: URLs found, read, with a problem, the rate (the pattern's own reads, Jeffreys), its 90% range,
-   * and the problem pages expected among the URLs found: what was seen plus the rate times what was not read.
-   * `limit`: only the first patterns get their range drawn (a live picture asks every two seconds, over thousands
-   * of patterns).
+   * Per pattern: URLs found, read, with a problem, the share of problems with its 90% range, and the problem pages
+   * expected among all the URLs found. `limit`: only the first patterns get their range (a live picture asks often).
    */
   estimates(limit = Infinity): ArmEstimate[] {
-    // What is reported leans on the pattern's own reads (Jeffreys, half a page each way), not on the crawl's mean
-    // as the choosing does: borrowed strength steers the reading well and states a rare template's share badly (2%
-    // read as 4%).
+    // What is reported leans on the pattern's own reads, not on the crawl's as the choosing does.
     const R = rng(7);
     const out: ArmEstimate[] = [];
     for (const a of this.arms.values()) {
@@ -317,8 +305,7 @@ export class SmartPool {
       const rate = (0.5 + a.bad) / (1 + a.read);
       out.push({ pattern: a.key, found: Math.max(a.found, a.read), read: a.read, bad: a.bad, rate, lo: 0, hi: 0, estimate: Math.round(a.bad + rate * Math.max(0, a.found - a.read)) });
     }
-    // Ranked by what the reads can vouch for (a one-sided 95% bound), so a pattern read once does not lead with a
-    // guess
+    // Ranked by what the reads can vouch for, so a pattern read once does not lead with a guess.
     const sure = new Map<ArmEstimate, number>();
     for (const e of out) sure.set(e, e.bad + Math.max(0, e.rate - 1.645 * Math.sqrt(e.rate * (1 - e.rate) / (e.read + 1))) * Math.max(0, e.found - e.read));
     out.sort((x, y) => sure.get(y)! - sure.get(x)! || y.estimate - x.estimate || y.found - x.found);
@@ -331,7 +318,7 @@ export class SmartPool {
   }
 }
 
-/** Marsaglia–Tsang gamma, boosted for shape under 1. */
+/** A random draw the sampling needs. */
 function gamma(k: number, R: () => number): number {
   if (k < 1) return gamma(k + 1, R) * Math.pow(R() || 1e-12, 1 / k);
   const d = k - 1 / 3, c = 1 / Math.sqrt(9 * d);

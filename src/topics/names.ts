@@ -1,6 +1,6 @@
 /**
- * Cluster names from distinctive words (TF-IDF over titles and H1s). A word that appears on most pages of the
- * site, the brand for instance, scores near zero by construction.
+ * Cluster names from distinctive words of titles and H1s. A word that stands on most pages of the site, the brand for
+ * instance, names nothing.
  */
 export const STOP_WORDS = new Set(("a an and are as at be by for from has have how in into is it its of on or our that the this to was what when where which who why will with you your " +
   "vs via can do does free online best new more all get use using page home " +

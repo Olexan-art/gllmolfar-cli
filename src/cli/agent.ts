@@ -1,7 +1,6 @@
 /** `connect` gives an AI agent the crawler; `mcp` is what the agent talks to; `explain` asks a model what to fix first. */
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { createInterface } from "node:readline";
-import { fileURLToPath } from "node:url";
 import { VERSION } from "../crawl/ua.js";
 import { baseOf, models, openrouterKey } from "./embed.js";
 import { address, siteOf } from "./crawl.js";
@@ -10,9 +9,8 @@ import { crawlsData, depthData, errorPages, errorsData, pathOf, rankData, sectio
 import { metas, pickCrawl, readTopics, runs, Say, saveConfig, tell, type Meta } from "./store.js";
 import { settings } from "./parts.js";
 import { hostOf, remoteCommand, target } from "./remote.js";
+import { BIN, lastWords, launch } from "./detach.js";
 import type { Args } from "./args.js";
-
-export const BIN = fileURLToPath(new URL(import.meta.url.endsWith(".ts") ? "../bin.ts" : "../bin.js", import.meta.url));
 
 /* ---------- connect ---------- */
 interface Agent { name: string; bin: string; add: (cmd: string[]) => string[]; drop: string[] }
@@ -53,7 +51,7 @@ const str = (description: string) => ({ type: "string", description }), int = (d
 const which = { site: str("Site, e.g. example.com. The newest crawl of it. Omit for the newest crawl of all"), crawl: int("Id of a saved crawl, from list_crawls") };
 const tool = (name: string, description: string, properties: Record<string, unknown> = {}, required: string[] = [], readOnlyHint = true) => ({ name, description, inputSchema: { type: "object", properties, required, additionalProperties: false }, annotations: { readOnlyHint, openWorldHint: !readOnlyHint } });
 export const TOOLS = [
-  tool("crawl_site", "Start reading a website. Returns at once; ask crawl_status until it is done. It obeys robots.txt and reads up to 5 pages a second. Only crawl a site the person asked about. For a site of many thousand pages use smart: it reads a part and estimates how many pages of each address pattern have a problem.", { url: str("Address of the site"), smart: { type: "boolean", description: "Read a part and find where the problems are" }, max_pages: int("Stop after this many pages") }, ["url"], false),
+  tool("crawl_site", "Start reading a website. Returns at once; ask crawl_status until it is done. It obeys robots.txt and reads up to 5 pages a second. Only crawl a site the person asked about. For a site of many thousand pages use smart: it reads a part and estimates how many pages of each address pattern have a problem.", { url: str("Address of the site"), smart: { type: "boolean", description: "Read a part and find where the problems are" }, max_pages: int("Stop after this many pages"), subdomains: { type: "boolean", description: "Read blog.example.com and other subdomains too" }, also: str("Other domains of the same site, separated by commas; only ones the person named") }, ["url"], false),
   tool("crawl_status", "Crawls running now: pages read, pages known, seconds left. An empty list means none is running."),
   tool("control_crawl", "Pause, resume or stop a running crawl. A stopped crawl keeps its pages and goes on when it is started again.", { action: { type: "string", enum: ["pause", "resume", "stop"] }, crawl: int("Id of the crawl; omit when one is running") }, ["action"], false),
   tool("list_crawls", "Saved crawls, newest first."),
@@ -70,16 +68,13 @@ export async function runTool(name: string, a: Record<string, any>): Promise<unk
   switch (name) {
     case "crawl_site": {
       const url = address(String(a.url ?? "")), busy = runs().find((r) => r.site === siteOf(url)); if (busy) return { already_running: busy };
-      const args = ["crawl", url, "--quiet", ...(a.smart ? ["--smart"] : []), ...(Number(a.max_pages) > 0 ? ["--max", String(Math.floor(a.max_pages))] : [])];
-      const p = spawn(process.execPath, [...process.execArgv, BIN, ...args], { detached: true, stdio: ["ignore", "ignore", "pipe"], windowsHide: true });
-      let err = ""; p.stderr!.on("data", (b) => (err += b));
-      const code = await Promise.race([new Promise<number | null>((r) => p.on("close", r)), new Promise<"up">((r) => setTimeout(() => r("up"), 4000).unref())]);
-      p.unref(); (p.stderr as any)?.unref?.();
-      if (code === "up") return { started: true, site: siteOf(url), next: "crawl_status" };
-      if (code) throw new Say(err.trim() || `The crawl ended with code ${code}.`);
+      const args = ["crawl", url, "--quiet", ...(a.smart ? ["--smart"] : []), ...(a.subdomains ? ["--subdomains"] : []), ...(a.also ? [`--also=${String(a.also)}`] : []), ...(Number(a.max_pages) > 0 ? ["--max", String(Math.floor(a.max_pages))] : [])];
+      const r = await launch(args);
+      if (r.state !== "ended") return { started: true, site: siteOf(url), ...(r.state === "slow" ? { note: "The site is slow to answer." } : {}), next: "crawl_status" };
+      if (r.code) throw new Say(r.said || `The crawl ended with code ${r.code}.`);
       return { done: true, site: siteOf(url), next: "get_errors" };
     }
-    case "crawl_status": return { running: runs().map((r) => ({ crawl: r.id, site: r.site, state: r.state, pages: r.pages, known: r.total, seconds_left: r.left === null ? null : Math.round(r.left) })), last: crawlsData(metas().slice(0, 1))[0] ?? null };
+    case "crawl_status": return { running: runs().map((r) => ({ crawl: r.id, site: r.site, state: r.state, pages: r.pages, known: r.total, seconds_left: r.left === null ? null : Math.round(r.left) })), last: crawlsData(metas().slice(0, 1))[0] ?? null, last_error: runs().length ? null : lastWords()?.said ?? null };
     case "control_crawl": { if (!/^(pause|resume|stop)$/.test(a.action)) throw new Say("action is pause, resume or stop."); const l = runs(), r = a.crawl === undefined ? l[0] : l.find((x) => x.id === Number(a.crawl)); if (!r) throw new Say("No crawl is running."); tell(r.id, a.action); return { sent: a.action, crawl: r.id }; }
     case "list_crawls": return crawlsData(metas().slice(0, 50));
     case "get_errors": { const x = m(), d = errorsData(x), { found: _f, records: _r, ...rest } = d; return { ...rest, ...(x.summary?.order === "smart" ? { patterns: smartRows(x).slice(0, 20) } : {}) }; }
@@ -144,10 +139,12 @@ export async function explain(m: Meta, a: Args): Promise<number> {
   // words are wrapped as they arrive, so the answer reads as text and not as one long line
   let word = ""; const put = (s: string) => { if (a.json) return; for (const ch of s) { if (ch === "\n") { flush(); process.stdout.write("\n"); col = 0; } else if (ch === " ") { flush(); if (col) { process.stdout.write(" "); col++; } } else word += ch; } };
   const flush = () => { if (!word) return; const w = plain(word).replace(/\*\*/g, ""); word = ""; if (col + w.length > width) { process.stdout.write("\n"); col = 0; } if (!col) process.stdout.write("  "); process.stdout.write(w); col += w.length; };
-  for await (const chunk of r.body) {
-    rest += dec.decode(chunk, { stream: true }); const lines = rest.split("\n"); rest = lines.pop()!;
-    for (const l of lines) { if (!l.startsWith("data:") || l.includes("[DONE]")) continue; try { const s = JSON.parse(l.slice(5)).choices?.[0]?.delta?.content; if (s) { text += s; put(s); } } catch { /* a comment line */ } }
-  }
+  const take = (l: string) => {
+    if (!l.startsWith("data:")) return; const d = l.slice(5).trim(); if (!d || d === "[DONE]") return;
+    try { const s = JSON.parse(d).choices?.[0]?.delta?.content; if (s) { text += s; put(s); } } catch { /* not a part of the answer */ }
+  };
+  for await (const chunk of r.body) { rest += dec.decode(chunk, { stream: true }); const lines = rest.split("\n"); rest = lines.pop()!; lines.forEach(take); }
+  take(rest + dec.decode()); // some servers end without a new line
   flush();
   if (!text.trim()) throw new Say(`${model} gave an empty answer.`);
   saveConfig({ ...c, explain: { use, model, ...(url ? { url } : {}) } });

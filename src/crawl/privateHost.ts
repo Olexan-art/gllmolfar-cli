@@ -3,6 +3,7 @@
  * compatible, SIIT, NAT64) are decoded and judged by the same IPv4 rules.
  */
 
+import { lookup } from "node:dns/promises";
 import { isRefusedUrl, RefusedSiteError } from "./zone.js";
 
 function privateV4(a: number, b: number): boolean {
@@ -73,8 +74,32 @@ export function isPrivateHost(host: string): boolean {
   return v6 ? privateV6(v6) : false;
 }
 
-function hostIsPrivate(url: string): boolean {
-  try { return isPrivateHost(new URL(url).hostname); } catch { return false; }
+/** Replaced in tests, where no name may be asked of the network. */
+export const dns = { addresses: async (host: string): Promise<string[]> => (await lookup(host, { all: true })).map((a) => a.address) };
+const asked = new Map<string, { at: number; private: Promise<boolean> }>();
+/**
+ * Does this address lead into a local network: written so, or a name that resolves there (169.254.169.254.nip.io)?
+ * A name that does not resolve is not private; the request itself then says what is wrong. The answer is kept for
+ * ten seconds. The request resolves the name once more, so a name that changes its answer in that instant is not seen.
+ */
+export async function leadsPrivate(url: string): Promise<boolean> {
+  let host: string; try { host = new URL(url).hostname; } catch { return false; }
+  if (isPrivateHost(host)) return true;
+  if (parseV4(host) || host.startsWith("[")) return false;
+  const now = Date.now(), had = asked.get(host); if (had && now - had.at < 10_000) return had.private;
+  if (asked.size > 1000) asked.clear();
+  const answer = dns.addresses(host).then((l) => l.some(isPrivateHost), () => false); asked.set(host, { at: now, private: answer });
+  return answer;
+}
+const trusted = new Map<string, boolean>();
+/**
+ * May a request that began at `from` go to `to`? A site that was in the local network from the start may stay there
+ * (the person typed it); a public one may not lead there, by a redirect or by a new answer for its own name.
+ */
+export async function mayFetch(from: string, to: string): Promise<boolean> {
+  let host: string; try { host = new URL(from).hostname; } catch { return true; }
+  let open = trusted.get(host); if (open === undefined) trusted.set(host, (open = await leadsPrivate(from)));
+  return open || !(await leadsPrivate(to));
 }
 
 export class PrivateRedirectError extends Error {
@@ -87,10 +112,9 @@ export async function guardedFetch(
   init: RequestInit & { trustFrom?: string; maxHops?: number } = {}
 ): Promise<{ res: Response; finalUrl: string }> {
   const { trustFrom = url, maxHops = 10, ...rest } = init;
-  const open = hostIsPrivate(trustFrom);
   let current = url;
   for (let hop = 0; hop <= maxHops; hop++) {
-    if (!open && hostIsPrivate(current)) throw new PrivateRedirectError(current);
+    if (!(await mayFetch(trustFrom, current))) throw new PrivateRedirectError(current);
     // A refused host (./zone.ts) is not requested, also as a redirect target
     if (isRefusedUrl(current)) throw new RefusedSiteError(current);
     const res = await fetch(current, { ...rest, redirect: "manual" });

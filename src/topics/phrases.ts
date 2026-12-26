@@ -1,16 +1,8 @@
 /**
- * Topic names as a person would write them — a phrase from the members' own titles, not two loose words. Words
- * were scored one at a time, so the site's template ("Printable Form", "Hire Contract") won wherever the subject
- * word was short, and the two best words were glued together whether or not they stood next to each other in any
- * title. Here a name is a contiguous phrase of up to four words found in the titles and H1s (one inner function
- * word allowed: "Proof of Address"), scored by how many of the topic's pages carry it times how much of the
- * phrase's use on the site falls in this topic. The brand segment of "Title | Brand" is set aside first, and a
- * phrase made only of the site's template words (strong in several topics at once) names a topic only when nothing
- * distinctive covers it. Then the one check: how many of the topic's pages the name actually covers (`fit`). A
- * name that covers few of its pages, or a bare word that says little ("Act", "Document"), is a guess. Such a topic
- * is named, in this order, after its hub page (the page whose address the others sit under: "Government Forms"
- * over /gov-forms/...), after its URL folder when no other topic shares it, by its two best phrases joined with
- * "&", and only then by the bare word or its most central page.
+ * Topic names as a person would write them: a phrase from the members' own titles, not two loose words. The brand part
+ * of "Title | Brand" is set aside, and the site's template words name a topic only when nothing distinctive covers it.
+ * A name that covers few of its pages is a guess; such a topic is named after its hub page, its URL folder, its two
+ * best phrases, and only then by a bare word or its most central page.
  */
 import { NAME_STOP_WORDS, STOP_WORDS } from "./names.js";
 
@@ -241,10 +233,8 @@ export function coverOf(ix: NameIndex, g: number[], cw: string[]): number {
 }
 
 /**
- * The phrases that could name a group, best first: the share of the group that carries the phrase, times the share
- * of the phrase's pages that are in the group (`own`), with a bonus per word — a longer phrase that holds as many
- * pages is the better name. Distinctive phrases first, then (for the case nothing distinctive covers the group)
- * template ones.
+ * The phrases that could name a group, best first: common in the group and rare outside it. Distinctive phrases come
+ * before the site's template ones.
  */
 export function phraseCandidates(ix: NameIndex, g: number[], template: Set<string>): Cand[] {
   const m = g.length;

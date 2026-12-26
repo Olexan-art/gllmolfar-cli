@@ -51,15 +51,16 @@ const QUICK = { chars: 800, parts: 3 }, DEEP = { chars: 2000, parts: 16 };
 /** Reads the pages of a crawl with the model, unless an earlier crawl of the site already read the same text. */
 export async function embedCrawl(m: Meta, a: Args, force = false): Promise<void> {
   const have = readVectors(m.id); if (have && readTopics(m.id) && !force) return;
-  const pages = readPages(m.id).filter((p) => p.status === 200 && p.isHtml && !p.challenge && p.indexable && (p.wordCount >= 10 || p.title));
+  const pages = readPages(m.id, true).filter((p) => p.status === 200 && p.isHtml && !p.challenge && p.indexable && (p.wordCount >= 10 || p.title));
   if (!pages.length) throw new Say("This crawl has no pages with text to read.");
   const live = new Live(), tty = !!process.stdout.isTTY && !a.quiet && !a.json; let note = "Getting ready";
   const { e, shared } = await embedder(a, (s) => { note = s; if (tty) live.draw(["", `  ${note}`]); });
-  const how = a.deep ? DEEP : QUICK, tpl = learnTemplate(pages), t0 = Date.now(), tag = `${e.model}|${how.chars}x${how.parts}`;
+  const how = a.deep ? DEEP : QUICK, tpl = learnTemplate(pages), t0 = Date.now(), tag = `${e.model}${e.form && e.form !== "gemma" ? `|${e.form}` : ""}|${how.chars}x${how.parts}`;
   const jobs = pages.map((p) => { const s = documentSections(p, how.chars, how.parts, tpl); return { url: p.url, parts: s, key: createHash("sha1").update(tag).update(s.map((x) => `${x.weight}${x.prompt}`).join("\0")).digest("base64url").slice(0, 16) }; });
   // the same words give the same vector: pages that did not change since an earlier crawl are not read again
-  const known = new Map<string, Float32Array>();
-  for (const x of metas()) if (x.site === m.site) { const v = readVectors(x.id); if (v?.model === tag && v.keys) v.keys.forEach((k, i) => known.set(k, v.vecs[i]!)); }
+  const known = new Map<string, Float32Array>(), want = new Set(jobs.map((j) => j.key)); let looked = 0;
+  // every crawl keeps the vectors it took over, so the newest few have all there is
+  for (const x of metas()) if (x.site === m.site && looked < 5 && want.size) { const v = readVectors(x.id, tag); if (!v) continue; looked++; v.keys.forEach((k, i) => { if (want.delete(k)) known.set(k, v.vecs[i]!); }); }
   const vec = new Map<string, Float32Array>(); for (const j of jobs) { const v = known.get(j.key); if (v) vec.set(j.url, v); }
   const todo = jobs.filter((j) => !vec.has(j.url)), all = todo.reduce((t, j) => t + j.parts.length, 0), reused = vec.size;
   let done = 0, stop = false; const halt = () => { if (stop) process.exit(130); stop = true; }; process.on("SIGINT", halt); process.on("SIGTERM", halt);

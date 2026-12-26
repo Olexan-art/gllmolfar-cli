@@ -1,17 +1,8 @@
 /**
- * Near duplicates by text — pages whose main text is almost the same word for word, the check Screaming Frog calls
- * "near duplicates". The exact check compares a sha1 of the text (page.ts contentHash); the meaning check compares
- * embeddings. This one compares the words themselves and needs no model. How: - The page's main text (page.ts
- * bodyText, chrome already removed) is cut into words (letters and digits, lower case) and the words into
- * overlapping 5-word shingles. - A MinHash signature of SIG_SIZE values stands for the set of shingles: for each
- * of SIG_SIZE seeded hash functions, the smallest hash over all shingles. Two signatures agree in a position with
- * a probability equal to the Jaccard similarity of the two shingle sets. Only the low 16 bits of each minimum are
- * kept (b-bit MinHash): that adds a 1/65536 chance of a false agreement, which TEXT_DUP_MIN cannot notice, and
- * halves the size. - The crawler stores the signature on the page (`textSig`, base64, about 256 characters). A
- * pair at Jaccard 0.9 shares a band with probability 1 − (1 − 0.9^8)^12 ≈ 0.999; a pair at 0.5, about 0.05. The
- * threshold: TEXT_DUP_MIN = 0.9 Jaccard of 5-word shingles, estimated from the signatures (± about 0.03 at that
- * level with 96 values). Screaming Frog's default is 90% too. Below it, two pages that share a template and a few
- * paragraphs are not copies.
+ * Near duplicates by text: pages whose main text is almost the same word for word. The exact check compares a hash of
+ * the text (page.ts contentHash) and the meaning check compares embeddings; this one compares the words and needs no
+ * model. Each page keeps a short signature of its text (`textSig`), and only signatures are compared, so a large site
+ * does not hold its texts.
  */
 
 import { wordTokens } from "./words.js";
@@ -20,20 +11,20 @@ export const SHINGLE = 5;
 export const SIG_SIZE = 96;
 export const BANDS = 12;
 export const ROWS = 8;
-/** Pages with fewer shingles than this get no signature: a handful of words is not a text to compare. */
+/** Pages with less text than this get no signature: a handful of words is not a text to compare. */
 export const MIN_SHINGLES = 10;
-/** The similarity at or above which two pages are near duplicates by text (Jaccard of 5-word shingles). */
+/** The similarity at or above which two pages are near duplicates by text. */
 export const TEXT_DUP_MIN = 0.9;
 export const BUCKET_ALL = 60;
 export const BUCKET_WINDOW = 30;
 
-/** FNV-1a, 32 bits, over UTF-16 code units: the shingle's hash before the seeded mixes. */
+/** A hash of a piece of text. */
 function fnv(s: string): number {
   let h = 0x811c9dc5;
   for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
   return h >>> 0;
 }
-/** Murmur3's finaliser: a good 32-bit mix, so x ^ seed gives SIG_SIZE independent-looking hashes. */
+/** Mixes a hash further. */
 function mix(x: number): number {
   x ^= x >>> 16; x = Math.imul(x, 0x85ebca6b);
   x ^= x >>> 13; x = Math.imul(x, 0xc2b2ae35);
@@ -50,7 +41,7 @@ export function textWords(text: string): string[] {
   return wordTokens(text);
 }
 
-/** The page's MinHash signature as base64, or undefined when the text is too short to compare. */
+/** The page's signature as base64, or undefined when the text is too short to compare. */
 export function textSignature(text: string): string | undefined {
   const w = textWords(text);
   const n = w.length - SHINGLE + 1;
@@ -76,7 +67,7 @@ export function decodeSignature(sig: string | undefined | null): Uint16Array | n
   return out;
 }
 
-/** The estimated Jaccard similarity of two signatures: the share of positions that agree. */
+/** How alike two signatures are. */
 export function signatureSimilarity(a: Uint16Array, b: Uint16Array): number {
   let same = 0;
   for (let k = 0; k < SIG_SIZE; k++) if (a[k] === b[k]) same++;
@@ -86,9 +77,9 @@ export function signatureSimilarity(a: Uint16Array, b: Uint16Array): number {
 export interface TextNearPair { a: number; b: number; sim: number }
 
 /**
- * Pairs of items whose signatures estimate a similarity at or above `min`, by LSH banding (see the top of the
- * file). `skip(a, b)` leaves a pair out (one page under two tracking tags, a translation, one paginated series…).
- * Items without a valid signature take no part. Pairs come out most similar first, `a` < `b`.
+ * Pairs of items whose signatures are alike by `min` or more. `skip(a, b)` leaves a pair out (one page under two
+ * tracking tags, a translation, one paginated series). Items without a valid signature take no part. Pairs come out
+ * most similar first, `a` < `b`.
  */
 export function textNearPairs(sigs: Array<string | undefined | null>, opts: { min?: number; skip?: (a: number, b: number) => boolean } = {}): TextNearPair[] {
   const min = opts.min ?? TEXT_DUP_MIN;

@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- `--subdomains` and `--also DOMAIN`: read subdomains and other domains of the site, each under its own robots.txt. Redirects to other domains are named at the end; a site that moved is read at its new address
+- `--fail-on` takes limits (`slow:5%`), refuses `twins`, and a check that could not be made no longer passes
+- `--detach`: a crawl in the background. `--on` and the agent's `crawl_site` use it: they wait for pages or the reason there are none, and every crawl has its own log
+- HTML is read on a thread of its own with a time limit, so a page made to hang the parser no longer stops the crawl
+- A public site cannot lead the crawler into the local network by a domain name
+- Models of Ollama, LM Studio and OpenRouter get the prompts they were taught, or the text alone. Pages read by them before are read once more
+- A crawl with `--max` no longer calls pages orphans or missing from the sitemap when it had not seen the whole site
+- Reports take less memory; damaged vector files are counted again; `explain` no longer loses a part of an answer
+
 ## 0.1.0 (2026-12-26)
 
 First version: crawler, sitemap, smart scan, errors, sections, PageRank, topics and look-alike pages by local embeddings (three models to choose from and a test of them on your own site), `explain` by a model of your choice, an MCP server for agents, `--on user@server` over SSH.

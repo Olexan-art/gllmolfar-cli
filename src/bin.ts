@@ -4,6 +4,8 @@ const [major, minor] = process.versions.node.split(".").map(Number) as [number, 
 if (major < 22 || (major === 22 && minor < 15)) { process.stderr.write(`gllmolfar needs Node.js 22.15 or newer, this is ${process.versions.node}. https://nodejs.org\n`); process.exit(1); }
 // a reader that closes early ("| head") is not an error
 process.stdout.on("error", (e: NodeJS.ErrnoException) => { if (e.code === "EPIPE") process.exit(0); throw e; });
+// nobody left to tell: the work itself goes on
+process.stderr.on("error", (e: NodeJS.ErrnoException) => { if (e.code !== "EPIPE") throw e; });
 const { main, report } = await import("./cli/main.js");
 const argv = process.argv.slice(2);
 let code: number;

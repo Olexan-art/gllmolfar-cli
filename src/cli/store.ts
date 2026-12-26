@@ -1,5 +1,5 @@
 /** What is kept on disk: settings, saved crawls, and the note a running crawl leaves for the other commands. */
-import { appendFileSync, chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
+import { appendFileSync, chmodSync, closeSync, copyFileSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { pack, unpack } from "@hromada/recpack";
@@ -35,7 +35,7 @@ export function config(): Config | null {
 export function saveConfig(c: Config) { dir(home()); writeSafe(at("config.json"), JSON.stringify(c, null, 2), 0o600); try { chmodSync(at("config.json"), 0o600); } catch { /* Windows */ } }
 
 /** What a crawl was asked for. The same request goes on with an interrupted crawl. */
-export interface Asked { url: string; mode: string; smart: boolean; max: number; include: string[]; exclude: string[]; depth: number }
+export interface Asked { url: string; mode: string; smart: boolean; max: number; include: string[]; exclude: string[]; depth: number; subdomains?: boolean; also?: string[] }
 export interface Meta {
   id: number; site: string; asked: Asked; startedAt: string; finishedAt?: string;
   state: "running" | "stopped" | "done";
@@ -119,10 +119,13 @@ export function metas(): Meta[] {
   return out.sort((a, b) => b.id - a.id);
 }
 export const nextId = () => (metas()[0]?.id ?? 0) + 1;
-export function readPages(id: number): PageRecord[] {
+/** The pages of a crawl. Their texts are most of the memory and only the model reads them, so they come when asked for. */
+export function readPages(id: number, texts = false): PageRecord[] {
   const it = blocks(file(id)); it.next();
-  const m = new Map<string, PageRecord>();
-  for (const b of it) for (const r of b as PageRecord[]) m.set(r.url, r);
+  const m = new Map<string, PageRecord>(), one = new Map<string, string>();
+  // the same address is linked from many pages: it is held once
+  const same = (l: string[]) => l.map((s) => one.get(s) ?? (one.set(s, s), s));
+  for (const b of it) for (const r of b as PageRecord[]) { if (!texts) r.bodyText = ""; r.internalOutlinks = same(r.internalOutlinks ?? []); m.set(r.url, r); }
   return [...m.values()];
 }
 export const sizeOf = (id: number) => { try { return statSync(file(id)).size; } catch { return 0; } };
@@ -134,7 +137,8 @@ export function pickCrawl(o: { id?: string; site?: string }): Meta {
   const all = metas();
   if (o.id !== undefined) { const m = all.find((x) => x.id === Number(o.id)); if (!m) throw new Say(`There is no saved crawl ${o.id}.`, "gllmolfar crawls"); return m; }
   const site = o.site?.replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "").toLowerCase();
-  const fit = all.filter((m) => m.pages > 0 && (!site || m.site === site));
+  const typed = (m: Meta) => { try { return new URL(m.asked.url).host.replace(/^www\./, "").toLowerCase(); } catch { return ""; } };
+  const fit = all.filter((m) => m.pages > 0 && (!site || m.site === site || typed(m) === site));
   const m = fit.find((x) => x.state === "done") ?? fit.find((x) => x.state === "stopped") ?? fit[0];
   if (!m) throw new Say(site ? `There is no saved crawl of ${site}.` : "There is no saved crawl yet.", `gllmolfar crawl https://${site ?? "your-site.com"}`);
   return m;
@@ -148,7 +152,7 @@ export function importCrawl(path: string): Meta {
   let first: Meta | undefined; try { first = (blocks(path).next().value as Meta[] | undefined)?.[0]; } catch (e) { if (e instanceof Say) throw e; }
   if (!first?.site || !first.asked) throw new Say(`${path} is not a saved crawl.`);
   const meta: Meta = { ...first, id: nextId(), state: first.state === "running" ? "stopped" : first.state };
-  dir(at("crawls")); writeFileSync(file(meta.id), readFileSync(path));
+  dir(at("crawls")); copyFileSync(path, file(meta.id));
   const pages = readPages(meta.id); meta.pages = pages.length;
   writeSafe(file(meta.id, "json"), JSON.stringify(meta));
   return meta;
@@ -160,10 +164,19 @@ export function saveVectors(id: number, v: Vectors) {
   const dim = v.vecs[0]?.length ?? 0, head = Buffer.from(JSON.stringify({ model: v.model, dim, ids: v.ids, keys: v.keys })), n = Buffer.alloc(4); n.writeUInt32LE(head.length, 0);
   writeSafe(file(id, "vec"), Buffer.concat([n, head, ...v.vecs.map((x) => Buffer.from(x.buffer, x.byteOffset, x.byteLength))]));
 }
-export function readVectors(id: number): Vectors | null {
-  let b: Buffer; try { b = readFileSync(file(id, "vec")); } catch { return null; }
-  const n = b.readUInt32LE(0), h = JSON.parse(b.toString("utf8", 4, 4 + n)), data = new Float32Array(Uint8Array.from(b.subarray(4 + n)).buffer);
-  return { model: h.model, ids: h.ids, keys: h.keys ?? [], vecs: h.ids.map((_: string, i: number) => data.subarray(i * h.dim, (i + 1) * h.dim)) };
+/** Null when there are none, they are of another model than `model`, or the file is damaged: then they are counted again. */
+export function readVectors(id: number, model?: string): Vectors | null {
+  let fd: number; try { fd = openSync(file(id, "vec"), "r"); } catch { return null; }
+  try {
+    const size = fstatSync(fd).size, n = Buffer.alloc(4); if (readSync(fd, n, 0, 4, 0) !== 4) return null;
+    const len = n.readUInt32LE(0); if (4 + len > size) return null;
+    const head = Buffer.alloc(len); readSync(fd, head, 0, len, 4);
+    const h = JSON.parse(head.toString("utf8")); if (model !== undefined && h.model !== model) return null;
+    if (!Array.isArray(h.ids) || !Number.isInteger(h.dim) || size !== 4 + len + h.ids.length * h.dim * 4) return null;
+    const data = new Float32Array(h.ids.length * h.dim), raw = new Uint8Array(data.buffer);
+    for (let p = 0; p < raw.length;) { const got = readSync(fd, raw, p, raw.length - p, 4 + len + p); if (!got) return null; p += got; }
+    return { model: h.model, ids: h.ids, keys: h.keys ?? [], vecs: h.ids.map((_: string, i: number) => data.subarray(i * h.dim, (i + 1) * h.dim)) };
+  } catch { return null; } finally { closeSync(fd); }
 }
 export const saveTopics = (id: number, a: Analysis) => writeSafe(file(id, "topics.json"), JSON.stringify(a));
 export function readTopics(id: number): Analysis | null { try { return JSON.parse(readFileSync(file(id, "topics.json"), "utf8")); } catch { return null; } }

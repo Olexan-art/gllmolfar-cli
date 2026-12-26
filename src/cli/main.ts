@@ -3,7 +3,7 @@ import { copyFileSync } from "node:fs";
 import { read, type Args } from "./args.js";
 import { REPO_URL, VERSION } from "../crawl/ua.js";
 import { crawlFile, config, importCrawl, metas, pickCrawl, readTopics, removeCrawl, runs, Say, tell } from "./store.js";
-import { blue, dim, green, interactive, link, num, plural, red, setColor, span, yellow } from "./term.js";
+import { blue, dim, green, interactive, link, num, plain, plural, red, setColor, span, yellow } from "./term.js";
 import { LOGO_SECONDS, logo } from "./logo.js";
 
 const HELP = (): string => {
@@ -16,10 +16,13 @@ const HELP = (): string => {
       --max N        stop after N pages
       --include RE   only these addresses   ${dim("(--exclude RE: not these)")}
       --depth N      not deeper than N clicks
+      --subdomains   blog.example.com and the like too
+      --also DOMAIN  another domain of the same site
       --slow         one page at a time
       --fresh        start over instead of going on with a stopped crawl
+      --detach       in the background   ${dim("(gllmolfar status shows it)")}
       --out FILE     csv, json or jsonl
-      --fail-on LIST exit with 2 when found: 4xx, 5xx, noindex
+      --fail-on LIST exit with 2 when found: 4xx, 5xx, noindex, slow:5%
   ${c("errors", 7)}[check]      what is wrong, or the pages of one check   ${dim("(--since last: what changed)")}
   ${c("sections", 20)}pages, link weight and errors by section   ${dim("(--by depth)")}
   ${c("pagerank", 20)}the link weight table
@@ -50,13 +53,23 @@ export async function main(argv: string[]): Promise<number> {
     if (process.stdout.isTTY) process.stdout.write("\n" + logo(LOGO_SECONDS + 9).join("\n") + "\n\n");
     process.stdout.write(HELP()); return 0;
   }
-  return run(a);
+  return run(a, argv);
 }
 
-async function run(a: Args): Promise<number> {
+/** `crawl --detach`: starts it, waits for the first page or the reason there is none, and lets it go. */
+async function background(a: Args, argv: string[]): Promise<number> {
+  const { address, failOn, siteOf } = await import("./crawl.js"), { launch } = await import("./detach.js"), site = siteOf(address(a.rest[0])); failOn(a.failOn ?? "");
+  const r = await launch([...argv.filter((x) => x !== "--detach"), "--quiet"]);
+  if (r.state === "ended") { if (r.said) process.stderr.write(r.said + "\n"); if (r.code) return r.code; }
+  if (a.json) return json({ started: true, site, state: r.state });
+  if (!a.quiet) process.stdout.write(r.state === "ended" ? `  ${green("Done")}: ${site}.\n  Next: ${link("gllmolfar errors")}\n` : `  ${green("Started")}: ${site}. You can close this window.${r.state === "slow" ? " The site is slow to answer." : ""}\n  Next: ${link("gllmolfar status")}\n`);
+  return 0;
+}
+
+async function run(a: Args, argv: string[]): Promise<number> {
   const m = () => pickCrawl(a), head = (x: { id: number; site: string; startedAt: string }) => { if (!a.json) process.stdout.write(dim(`  ${x.site} · crawl ${x.id} · ${x.startedAt.slice(0, 10)}\n`)); };
   switch (a.command) {
-    case "crawl": return (await import("./crawl.js")).crawl(a);
+    case "crawl": return a.detach ? background(a, argv) : (await import("./crawl.js")).crawl(a);
     case "errors": {
       const r = await import("./reports.js"), x = m();
       if (a.since !== undefined) {
@@ -99,7 +112,7 @@ async function run(a: Args): Promise<number> {
     }
     case "status": {
       const l = runs(); if (a.json) return json(l);
-      if (!l.length) { const last = metas()[0]; process.stdout.write(`  Nothing is running.${last ? dim(` The last crawl: ${last.site}, ${plural(last.pages, "page")}, ${last.startedAt.slice(0, 10)}${last.state === "done" ? "" : ", stopped"}`) : ""}\n`); return 0; }
+      if (!l.length) { const last = metas()[0], w = (await import("./detach.js")).lastWords(); process.stdout.write(`  Nothing is running.${last ? dim(` The last crawl: ${last.site}, ${plural(last.pages, "page")}, ${last.startedAt.slice(0, 10)}${last.state === "done" ? "" : ", stopped"}`) : ""}\n${w ? `  The last crawl in the background, ${new Date(w.at).toISOString().slice(0, 16).replace("T", " ")}, said:\n  ${plain(w.said)}\n` : ""}`); return 0; }
       for (const r of l) process.stdout.write(`  ${r.state === "paused" ? yellow("paused") : r.state === "embedding" ? "reading topics of" : r.state === "finishing" ? "finishing" : "crawling"} ${r.site} · ${num(r.pages)} pages${r.left === null || r.state === "paused" ? "" : ` · about ${span(r.left)} left`}\n`);
       return 0;
     }

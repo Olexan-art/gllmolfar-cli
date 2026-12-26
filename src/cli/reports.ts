@@ -3,10 +3,15 @@ import { writeFileSync } from "node:fs";
 import { extname } from "node:path";
 import type { PageRecord } from "../crawl/record.js";
 import { bar, blue, cut, dim, green, link, num, padL, padR, plain, plural, red, secs, size, yellow } from "./term.js";
-import { BROKEN, CHECKS, checkOf, detail, findAll, realPairs, sectioner } from "./checks.js";
-import { previous, readPages, readTopics, Say, sizeOf, type Meta } from "./store.js";
+import { BROKEN, CHECKS, checkOf, detail, findAll, realPairs, sectioner, mainHost, atLimit } from "./checks.js";
+import { siteHost } from "../crawl/lib/sameSite.js";
+import { previous, readPages as pagesOf, readTopics, Say, sizeOf, type Meta } from "./store.js";
 
-export const pathOf = (u: string) => { try { const x = new URL(u); return plain(decodeURI(x.pathname) + x.search); } catch { return plain(u); } };
+let main = "";
+/** The host whose addresses are shown without it. */
+export const speakOf = (host: string) => { main = host; };
+const readPages = (id: number) => { const p = pagesOf(id); speakOf(mainHost(p)); return p; };
+export const pathOf = (u: string) => { try { const x = new URL(u), h = siteHost(u); return plain((main && h !== main ? h : "") + decodeURI(x.pathname) + x.search); } catch { return plain(u); } };
 const out = (lines: string[]) => process.stdout.write(lines.join("\n") + "\n");
 export const print = out;
 /** The line under a report that names what to do next. */
@@ -42,7 +47,7 @@ export function scope(m: Meta): string | null {
   const s = m.summary;
   if (m.state !== "done") return `This crawl was stopped after ${num(m.pages)} pages. The same crawl command goes on from there.`;
   if (s?.order === "smart") return `A smart scan: ${num(m.pages)} pages read of ${num(s.sampleTotals?.found ?? m.pages)} known.`;
-  if (s?.leftInQueue) return `The crawl read ${num(m.pages)} pages and stopped at its limit.`;
+  if (atLimit(s)) return `The crawl read ${num(m.pages)} pages and stopped at its limit.`;
   return null;
 }
 
@@ -103,7 +108,7 @@ export function showErrorPages(m: Meta, key: string, top: number, file?: string)
 export function sinceData(m: Meta, before?: Meta) {
   const p = before ?? previous(m);
   if (!p) throw new Say(`There is no earlier finished crawl of ${m.site} to compare with.`, `gllmolfar crawl ${m.asked.url}`);
-  const now = errorsData(m), was = errorsData(p), read = new Set(now.records.map((x) => x.url)), whole = m.state === "done" && !m.summary?.leftInQueue && m.summary?.order !== "smart";
+  const now = errorsData(m), was = errorsData(p), read = new Set(now.records.map((x) => x.url)), whole = m.state === "done" && !atLimit(m.summary) && m.summary?.order !== "smart";
   const rows = [BROKEN, ...CHECKS].filter((c) => c.key !== "twins" || (now.embeddings && was.embeddings)).map((c) => {
     const a = new Set(now.found.get(c.key)!.map((x) => x.url)), b = new Set(was.found.get(c.key)!.map((x) => x.url));
     // a page this crawl did not read is not a fixed page

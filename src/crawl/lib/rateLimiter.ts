@@ -41,7 +41,7 @@ interface Waiter {
 
 export class HostGate {
   private readonly maxConcurrency: number;
-  private readonly minIntervalMs: number;
+  private minIntervalMs: number;
   private readonly onOutcome?: (status: number) => void;
   private inFlight = 0;
   private effectiveConcurrency: number;
@@ -74,6 +74,9 @@ export class HostGate {
   private recent: number[] = [];
   private recentThrottled(): number { return this.recent.reduce((a, b) => a + b, 0); }
   private readonly onChange?: (s: ThrottleState) => void;
+
+  /** Another host of the crawl asked for a longer pause between pages; the slowest one sets the pace of all. */
+  atLeast(ms: number) { this.minIntervalMs = Math.max(this.minIntervalMs, ms); this.intervalMs = Math.max(this.intervalMs, ms); }
 
   constructor(opts: HostGateOptions = {}) {
     this.maxConcurrency = Math.max(1, opts.maxConcurrency ?? 2);

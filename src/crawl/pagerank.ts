@@ -1,9 +1,6 @@
 /**
- * Internal PageRank, one routine for the crawl (crawl.ts graphSteps, the Link score) and for the linking plan's
- * simulation (packages/topics linkplan.ts), so "now" and "with the plan" are measured the same way. 0.85, 20
- * rounds, every link counted (a page that links twice to one page passes twice the share). Pages with no links out
- * (and links to pages outside the graph) let their rank go: the raw ranks then sum to less than 1, which is why
- * the share of weight is the rank over the sum of ranks, not the rank itself.
+ * Internal PageRank, one routine for every report, so two of them never disagree. Every link counts. A share of
+ * weight is a page's rank among all ranks.
  */
 export const PR_DAMPING = 0.85;
 export const PR_ROUNDS = 20;
@@ -37,7 +34,7 @@ export function pageRank(n: number, out: ArrayLike<number>[], rounds = PR_ROUNDS
   for (;;) { const r = g.next(); if (r.done) return r.value; }
 }
 
-/** Ranks as shares of the whole: each over their sum (0 everywhere when nothing has rank). */
+/** Ranks as shares of the whole. */
 export function shares(ranks: ArrayLike<number>): Float64Array {
   let sum = 0; for (let i = 0; i < ranks.length; i++) sum += ranks[i];
   const out = new Float64Array(ranks.length);

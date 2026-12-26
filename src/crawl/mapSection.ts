@@ -1,3 +1,4 @@
+import { siteHost } from "./lib/sameSite.js";
 /**
  * The block of the live site map an address belongs to. A page inside a folder belongs to that folder ("/blog/a"
  * -> "/blog"), a language folder in front is stepped over ("/uk/blog/a" -> "/blog"), and a page at the top
@@ -14,10 +15,16 @@ export function mapSection(url: string): string {
   return p.length > 1 ? "/" + p[0] : "/";
 }
 
+/** The same for a crawl of several hosts: a page of another host than the main one belongs to that host. */
+export function hostSection(url: string, main: string): string {
+  const h = main ? siteHost(url) : null;
+  return h && h !== main ? h : mapSection(url);
+}
+
 /** How many addresses wait in each block, the largest first; past `max` blocks the rest is summed under "". */
-export function sectionCounts(urls: Iterable<{ url: string }>, max = 40): Array<[string, number]> {
+export function sectionCounts(urls: Iterable<{ url: string }>, max = 40, main = ""): Array<[string, number]> {
   const m = new Map<string, number>();
-  for (const { url } of urls) { const k = mapSection(url); m.set(k, (m.get(k) ?? 0) + 1); }
+  for (const { url } of urls) { const k = hostSection(url, main); m.set(k, (m.get(k) ?? 0) + 1); }
   const all = [...m].sort((x, y) => y[1] - x[1]), rest = all.slice(max).reduce((t, x) => t + x[1], 0);
   return rest ? [...all.slice(0, max), ["", rest]] : all;
 }

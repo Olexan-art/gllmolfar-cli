@@ -1,11 +1,13 @@
 import { totalmem } from "node:os";
-import { MODELS, promptFor, type ModelKey } from "./models.js";
+import { formOf, FORMS, MODELS, promptFor, type Form, type ModelKey } from "./models.js";
 
 /** What turns texts into vectors: a model on this computer, a local model server, or a paid service with the person's key. */
 export interface Embedder {
   readonly model: string;
   /** Texts asked for at once. */
   readonly batch: number;
+  /** How the texts are put to a model of another server; part of what makes two vectors comparable. */
+  readonly form?: Form;
   embed(texts: string[]): Promise<Float32Array[]>;
   dispose?(): Promise<void>;
 }
@@ -44,7 +46,7 @@ export class LocalEmbedder implements Embedder {
   async embed(texts: string[]): Promise<Float32Array[]> {
     if (!texts.length) return [];
     const { tokenizer, model } = await this.load();
-    const inputs = await tokenizer(texts.map((t) => promptFor(this.o.key, t)), { padding: true, truncation: true, max_length: this.o.maxTokens ?? 512 }), out = await model(inputs);
+    const inputs = await tokenizer(texts.map((t) => promptFor(FORMS[this.o.key], t)), { padding: true, truncation: true, max_length: this.o.maxTokens ?? 512 }), out = await model(inputs);
     if (MODELS[this.o.key].pool === "mean") {
       const h = out.last_hidden_state, [n, len, d] = h.dims as [number, number, number], mask = inputs.attention_mask.data;
       return Array.from({ length: n }, (_, i) => { const v = new Float32Array(d); for (let t = 0; t < len; t++) if (Number(mask[i * len + t])) for (let j = 0, at = (i * len + t) * d; j < d; j++) v[j]! += h.data[at + j]; return normalized(v); });
@@ -59,10 +61,11 @@ export class LocalEmbedder implements Embedder {
 /** Any server that speaks the OpenAI embeddings call: Ollama, LM Studio, OpenRouter. */
 export class HttpEmbedder implements Embedder {
   readonly batch = 32;
-  constructor(readonly model: string, private readonly base: string, private readonly key?: string) {}
+  readonly form: Form;
+  constructor(readonly model: string, private readonly base: string, private readonly key?: string) { this.form = formOf(model); }
   async embed(texts: string[]): Promise<Float32Array[]> {
     const res = await fetch(`${this.base}/embeddings`, {
-      method: "POST", signal: AbortSignal.timeout(120_000), body: JSON.stringify({ model: this.model, input: texts }),
+      method: "POST", signal: AbortSignal.timeout(120_000), body: JSON.stringify({ model: this.model, input: texts.map((t) => promptFor(this.form, t)) }),
       headers: { "content-type": "application/json", ...(this.key ? { authorization: `Bearer ${this.key}` } : {}) },
     });
     const body: any = await res.json().catch(() => null);

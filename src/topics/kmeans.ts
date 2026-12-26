@@ -75,10 +75,7 @@ export async function driveAsync(steps: Steps, answer: (ask: AssignAsk) => Promi
   return r.value;
 }
 
-/**
- * Spherical k-means (cosine) with k-means++ seeding. O(n·k·d) per iteration: 10,000 pages, 40 clusters and 768
- * dimensions is about 300 M multiply-adds an iteration, under a second.
- */
+/** Groups the vectors around centres. */
 export function sphericalKmeans(vecs: Float32Array[], k: number, opts: { iterations?: number; seed?: number } = {}): Kmeans {
   return drive(sphericalSteps(vecs, k, opts));
 }
@@ -109,10 +106,8 @@ function* sphericalSteps(vecs: Float32Array[], k: number, opts: { iterations?: n
 }
 
 /**
- * K-means for big sites. Past `cap` pages the centres are found on an even sample (every n/cap-th page), then
- * every page is assigned once, the centres are recomputed from all of them and every page is assigned again. Full
- * k-means grew with the site: 20 of the 46 seconds a 30,000-page analysis took. Sites up to `cap` pages run
- * exactly as before.
+ * The same for big sites: the centres are found on an even sample, then every page takes its place. Sites up to `cap`
+ * pages are grouped whole.
  */
 export function sampledKmeans(vecs: Float32Array[], k: number, cap = 8000): Kmeans {
   return drive(sampledSteps(vecs, k, cap));

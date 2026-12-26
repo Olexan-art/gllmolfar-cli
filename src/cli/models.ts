@@ -116,7 +116,7 @@ export function verdict(rows: Row[], got: Map<string, number[]>, now: string): T
 
 export async function test(names: string[], a: Args): Promise<number> {
   const m = pickCrawl(a), specs = [...new Set(names.length ? names : MODEL_KEYS)]; for (const s of specs) if (!isModel(s)) served(s);
-  const items = questions(readPages(m.id).filter((p) => p.status === 200 && p.isHtml && !p.challenge && p.indexable), 150);
+  const items = questions(readPages(m.id, true).filter((p) => p.status === 200 && p.isHtml && !p.challenge && p.indexable), 150);
   if (items.length < 20) throw new Say(`${m.site} has too few pages with enough text for a fair test: ${items.length} of the 20 needed.`, "gllmolfar crawl another site, then models test --site");
   const miss = specs.filter(isModel).filter((k) => onDisk(k) !== "yes"), mb = miss.reduce((t, k) => t + MODELS[k].mb, 0);
   const say = (s: string) => { if (!a.json && !a.quiet) process.stdout.write(s); };

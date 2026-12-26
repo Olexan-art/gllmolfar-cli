@@ -1,5 +1,7 @@
 # GLLmolfar CLI
 
+<img alt="GLL MOLFAR in blue pixels" src="https://raw.githubusercontent.com/Olexan-art/gllmolfar-cli/main/docs/logo.gif">
+
 **A free, open-source SEO crawler for the terminal.** It reads a website, says what is wrong with it, shows how link weight flows, and groups the pages by what they say with a small model on your own computer. No account, no key.
 
 [![ci](https://github.com/Olexan-art/gllmolfar-cli/actions/workflows/ci.yml/badge.svg)](https://github.com/Olexan-art/gllmolfar-cli/actions/workflows/ci.yml)
@@ -40,7 +42,7 @@ gllmolfar twins                          # pages that say the same
 
 ## Large sites: the smart scan
 
-`gllmolfar crawl https://shop.example --smart` reads 1,500 pages (or `--max N`) instead of all of them. It sorts addresses into patterns (`/catalog/*`, `/tag/*`), notices which patterns have problems, reads more there (Thompson sampling), and at the end says how many pages of each pattern are expected to have a problem, with a 90% range. When a sitemap lists more than 5,000 addresses, `crawl` asks which way you want.
+`gllmolfar crawl https://shop.example --smart` reads 1,500 pages (or `--max N`) instead of all of them. It sorts addresses into patterns (`/catalog/*`, `/tag/*`), notices which patterns have problems, reads more there (Thompson sampling plus some mathematics), and at the end says how many pages of each pattern are expected to have a problem, with a 90% range. When a sitemap lists more than 5,000 addresses, `crawl` asks which way you want.
 
 ## Topics on your own computer
 
@@ -98,7 +100,22 @@ It is plain SSH: no port to open, no account, no new password. GLLmolfar must be
 - run: npx -y https://github.com/Olexan-art/gllmolfar-cli/releases/download/v0.1.0/gllmolfar-0.1.0.tgz crawl $PREVIEW_URL --max 300 --fail-on 4xx,5xx
 ```
 
+`--fail-on` takes the names of checks, with a limit when you need one: `broken,slow:5%,thin:20` means any broken page, more than 5% slow ones, more than 20 thin ones. A check that the crawl could not make (pages without links after a crawl with `--max`) does not pass: the code is `1`.
+
+`--detach` leaves a crawl running in the background; `gllmolfar status` shows it.
+
 Every command takes `--json`. Exit codes: `0` all is well, `2` found what `--fail-on` asked about, `1` the crawl failed, `130` stopped.
+
+## Several domains
+
+A crawl stays on the site you name. When pages redirect to another domain, or link to subdomains, the end of the crawl names them. If the site itself has moved, the crawl goes on at the new address and says so.
+
+```sh
+gllmolfar crawl https://example.com --subdomains          # blog.example.com and the others too
+gllmolfar crawl https://example.com --also example.org    # another domain of the same site; can be repeated
+```
+
+Each host is read under its own robots.txt.
 
 ## How it behaves on a site
 

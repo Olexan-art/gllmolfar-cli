@@ -79,17 +79,13 @@ export interface Analysis {
   ms: number;
   /** Page id -> cosine to the site's mean vector (what the site as a whole is about). */
   siteFit?: Record<string, number>;
-  /**
-   * Pages below this are outliers for the site (median - 3 MAD of siteFit); null when the site is too small (under
-   * 20 pages).
-   */
+  /** Pages below this are outliers for the site; null when the site is too small to say. */
   offTopicBelow?: number | null;
 }
 
 /**
- * How close each page is to what the whole site is about, and where "far" starts. The cut is robust — the median
- * less three median absolute deviations — so a site whose pages all share a subject flags none, and a page about
- * something else stands out however many there are. Under 20 pages there is no cut: too few to say what is usual.
+ * How close each page is to what the whole site is about, and where "far" starts. A site whose pages all share a
+ * subject flags none. A small site has no cut: too few pages to say what is usual.
  */
 export function siteFitOf(ids: string[], vecs: Float32Array[]): { siteFit: Record<string, number>; offTopicBelow: number | null } {
   const siteFit: Record<string, number> = {};
@@ -200,10 +196,7 @@ function mapOf(ctx: Prepared): Array<[number, number]> {
   void ctx; return [];
 }
 
-/**
- * Topics to look for: the square root of half the pages. up to 120, was 40 — past 3,200 pages the topics only
- * grew, so a 100,000-page site came out as 40 topics of 2,500 pages each.
- */
+/** Topics to look for: more on a larger site, up to a limit. */
 const MAX_TOPICS = 120;
 const topicCount = (n: number) => (n < 6 ? 1 : Math.max(2, Math.min(MAX_TOPICS, Math.round(Math.sqrt(n / 2)))));
 
@@ -225,7 +218,7 @@ function prepareClusters(pages: TopicPage[], opts: AnalyzeOptions, given?: { km:
   const n = pages.length;
   const vecs = given?.vecs ?? pages.map((p) => p.vec);
 
-  // 1. k-means, k grows with the square root of the site.
+  // 1. The first grouping.
   const km = given?.km ?? sampledKmeans(vecs, topicCount(n));
   let centroids: Float32Array[] = km.centroids.map((c) => Float32Array.from(c));
   let groups: number[][] = centroids.map(() => []);

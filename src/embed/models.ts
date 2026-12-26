@@ -28,15 +28,28 @@ export const isModel = (s: string | undefined): s is ModelKey => s !== undefined
 /** What to take when nobody chose: a small server gets the light one. */
 export const defaultModel = (ramBytes: number): ModelKey => (ramBytes < 2.8e9 ? "e5" : "gemma");
 
-const HARRIER_TASK = "Given a web search query, retrieve relevant passages that answer the query";
+/** How a model was taught to be asked. A model that is not known here gets the text alone. */
+export type Form = "gemma" | "e5" | "instruct" | "nomic" | "represent" | "plain";
+export const FORMS: Record<ModelKey, Form> = { gemma: "gemma", harrier: "instruct", e5: "e5" };
+/** The form of a model of another server, by its name: "nomic-embed-text:latest", "intfloat/multilingual-e5-large". */
+export function formOf(name: string): Form {
+  const n = name.toLowerCase();
+  if (/embedding-?gemma/.test(n)) return "gemma";
+  if (/harrier|qwen3-embedding|e5-mistral|e5-.*instruct/.test(n)) return "instruct";
+  if (/(^|[^a-z0-9])e5([^a-z0-9]|$)/.test(n)) return "e5";
+  if (/nomic-embed-text/.test(n)) return "nomic";
+  if (/mxbai-embed|bge-(small|base|large)-en/.test(n)) return "represent";
+  return "plain";
+}
+const TASK = "Given a web search query, retrieve relevant passages that answer the query";
 /** Prompts are written in EmbeddingGemma's form everywhere and rewritten here for a model that was taught another one. */
-export function promptFor(k: ModelKey, text: string): string {
-  if (k === "gemma") return text;
-  const q = /^task: [^|]+? \| query: ([\s\S]*)$/.exec(text);
-  if (q) return k === "e5" ? `query: ${q[1]}` : `Instruct: ${HARRIER_TASK}\nQuery: ${q[1]}`;
-  const d = /^title: ([\s\S]*?) \| text: ([\s\S]*)$/.exec(text), t = d && d[1]!.trim() !== "none" ? d[1]!.trim() : "";
-  if (k === "e5") return `passage: ${d ? (t ? `${t}. ${d[2]}` : d[2]) : text}`;
-  return d ? (t ? `${t}\n${d[2]}` : d[2]!) : text;
+export function promptFor(f: Form, text: string): string {
+  if (f === "gemma") return text;
+  const q = /^task: [^|]+? \| query: ([^]*)$/.exec(text)?.[1];
+  if (q !== undefined) return f === "e5" ? `query: ${q}` : f === "instruct" ? `Instruct: ${TASK}\nQuery: ${q}` : f === "nomic" ? `search_query: ${q}` : f === "represent" ? `Represent this sentence for searching relevant passages: ${q}` : q;
+  const d = /^title: ([^]*?) \| text: ([^]*)$/.exec(text), t = d && d[1]!.trim() !== "none" ? d[1]!.trim() : "", body = d ? d[2]! : text;
+  if (f === "e5") return `passage: ${t ? `${t}. ` : ""}${body}`;
+  return `${f === "nomic" ? "search_document: " : ""}${t ? `${t}\n` : ""}${body}`;
 }
 
 /** Page vectors on the scale the topics and look-alike pages are judged by (ModelInfo.shared). */

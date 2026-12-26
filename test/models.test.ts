@@ -14,7 +14,7 @@ test("each model gets the prompt it was taught", () => {
   const q = "task: search result | query: pdf editor", d = "title: Prices | text: Three plans.";
   assert.equal(promptFor("gemma", q), q); assert.equal(promptFor("gemma", d), d);
   assert.equal(promptFor("e5", q), "query: pdf editor"); assert.equal(promptFor("e5", d), "passage: Prices. Three plans."); assert.equal(promptFor("e5", "title: none | text: Only"), "passage: Only");
-  assert.match(promptFor("harrier", q), /^Instruct: .+\nQuery: pdf editor$/); assert.equal(promptFor("harrier", d), "Prices\nThree plans."); assert.equal(promptFor("harrier", "title: none | text: Only"), "Only");
+  assert.match(promptFor("instruct", q), /^Instruct: .+\nQuery: pdf editor$/); assert.equal(promptFor("instruct", d), "Prices\nThree plans."); assert.equal(promptFor("instruct", "title: none | text: Only"), "Only");
   for (const m of Object.values(MODELS)) assert.match(m.revision, /^[0-9a-f]{40}$/, "pinned to a commit");
   assert.equal(defaultModel(1e9), "e5"); assert.equal(defaultModel(16e9), "gemma");
 });

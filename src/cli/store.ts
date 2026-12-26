@@ -46,11 +46,11 @@ export interface Meta {
   version: string;
 }
 
-/** The parts of a page the reports read. Link anchors, images and raw structured data are counted, not kept. */
+/** What is saved of a page. The reports here read less (readPages); the rest is for GLLmolfar Desktop, which opens the file. Raw structured data is not kept. */
 export function slim(r: PageRecord): PageRecord {
   const keepHeaders: Record<string, string> = {};
-  for (const k of ["retry-after", "cache-control", "content-type", "x-robots-tag"]) if (r.headers?.[k]) keepHeaders[k] = r.headers[k]!;
-  return { ...r, links: [], images: [], jsonLd: [], markup: undefined, headers: keepHeaders, imageCount: r.imageCount ?? r.images.length, externalOutlinkCount: r.externalOutlinks.length, externalOutlinks: r.externalOutlinks.slice(0, 200), a11y: undefined, trust: undefined, textSig: undefined };
+  for (const k of ["retry-after", "cache-control", "content-type", "x-robots-tag", "last-modified", "content-encoding", "strict-transport-security", "x-content-type-options", "x-frame-options", "referrer-policy", "cf-cache-status", "x-vercel-cache"]) if (r.headers?.[k]) keepHeaders[k] = r.headers[k]!;
+  return { ...r, jsonLd: [], markup: undefined, headers: keepHeaders, imageCount: r.imageCount ?? r.images.length, externalOutlinkCount: r.externalOutlinks.length, externalOutlinks: r.externalOutlinks.slice(0, 200) };
 }
 /** What a page still needs in memory once it is saved. */
 export function lean(r: PageRecord) { r.links = []; r.images = []; r.internalOutlinks = []; r.externalOutlinks = []; r.jsonLd = []; r.bodyText = ""; delete r.markup; delete r.a11y; delete r.trust; delete r.textSig; }
@@ -125,7 +125,7 @@ export function readPages(id: number, texts = false): PageRecord[] {
   const m = new Map<string, PageRecord>(), one = new Map<string, string>();
   // the same address is linked from many pages: it is held once
   const same = (l: string[]) => l.map((s) => one.get(s) ?? (one.set(s, s), s));
-  for (const b of it) for (const r of b as PageRecord[]) { if (!texts) r.bodyText = ""; r.internalOutlinks = same(r.internalOutlinks ?? []); m.set(r.url, r); }
+  for (const b of it) for (const r of b as PageRecord[]) { if (!texts) r.bodyText = ""; r.links = []; r.images = []; delete r.a11y; delete r.trust; delete r.textSig; r.internalOutlinks = same(r.internalOutlinks ?? []); m.set(r.url, r); }
   return [...m.values()];
 }
 export const sizeOf = (id: number) => { try { return statSync(file(id)).size; } catch { return 0; } };

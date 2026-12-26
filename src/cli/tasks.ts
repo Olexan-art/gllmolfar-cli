@@ -28,7 +28,7 @@ const AUTO = ["broken", ...CHECKS.filter((c) => c.first).map((c) => c.key), "red
 const TITLES: Record<string, string> = {
   broken: "Fix broken pages", captcha: "Let the crawler past the bot check", notitle: "Give the pages a title", sametitle: "Give each page its own title", copies: "Same text on several pages", noh1: "Add a main heading (H1)", slow: "Answer faster than 1 s",
   twins: "Merge or part look-alike pages", redirects: "Link to the final address", insecure: "Replace http:// links", closed: "Check what is left out of search", nofollow: "Drop nofollow inside the site", orphans: "Link to orphan pages", sitemap: "Add pages to the sitemap",
-  schema: "Fill in the schema", nodesc: "Write descriptions", samedesc: "Give each page its description", thin: "Say more on thin pages", deep: "Bring deep pages closer", limited: "Too many requests (429)",
+  schema: "Fill in the schema", nodesc: "Write descriptions", samedesc: "Give each page its description", js: "Send the text without JavaScript", thin: "Say more on thin pages", deep: "Bring deep pages closer", limited: "Too many requests (429)",
 };
 const now = () => new Date().toISOString();
 const fileOf = (site: string) => at("boards", `${site.replace(/[^\w.-]/g, "_")}.json`);

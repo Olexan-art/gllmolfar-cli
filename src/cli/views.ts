@@ -20,6 +20,8 @@ const pagesOf = (m: Meta) => { const p = readPages(m.id); speakOf(mainHost(p)); 
 const topics = (m: Meta) => { const a = readTopics(m.id); if (!a) throw new Say("This crawl has no topics yet.", "gllmolfar topics"); return a; };
 
 /* ---------- embed --view site ---------- */
+/** A list in --json has an end and says how long it is: 50 unless --top says more; --out has them all. */
+export function first<T extends { pages: unknown[] }>(d: T, top = 50): T & { pages_total: number } { return { ...d, pages_total: d.pages.length, pages: d.pages.slice(0, top) }; }
 export function siteData(m: Meta) {
   const a = topics(m), cutAt = a.offTopicBelow ?? null, name = new Map(a.clusters.map((c) => [c.id, c.label]));
   if (!a.siteFit) throw new Say("These topics were made by an older version.", "gllmolfar embed");

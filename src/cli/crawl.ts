@@ -4,7 +4,7 @@ import { resolveSiteOrigin } from "../crawl/lib/resolveOrigin.js";
 import { CRAWLER_UA_TOKEN, VERSION } from "../crawl/ua.js";
 import { isRefusedUrl, REFUSED_TEXT } from "../crawl/zone.js";
 import { checkOf, CHECKS, findAll, isBroken, sectioner, unchecked } from "./checks.js";
-import { next, pageRow, save, scope, smartTable, speakOf } from "./reports.js";
+import { JS_NOTE, next, pageRow, save, scope, smartTable, speakOf } from "./reports.js";
 import { ask, blue, choose, dim, green, interactive, Live, num, plural, red, span, yellow } from "./term.js";
 import { endRun, hear, metas, nextId, readPages, runs, Say, Writer, writeRun, type Asked, type Meta, type Run } from "./store.js";
 import { Picture } from "./view.js";
@@ -156,6 +156,7 @@ export async function crawl(a: Args): Promise<number> {
     if (summary.robots?.source === "unreachable") say(yellow("  robots.txt could not be read, so its rules are not known."));
     if (summary.blockedByRobots) say(dim(`  ${plural(summary.blockedByRobots, "address", "addresses")} skipped: robots.txt closes them`));
     if (summary.challenged) say(yellow(`  ${plural(summary.challenged, "page")} answered with a bot check instead of the page. Those were not read`));
+    const empty = pages.filter((p) => p.jsShell).length; if (empty) { say(); say(yellow(`  ${plural(empty, "page")} came empty.`)); for (const l of JS_NOTE) say(`  ${l}`); }
     const unread = pages.filter((p) => p.error?.startsWith("Page not read:")); if (unread.length) say(yellow(`  ${plural(unread.length, "page")} could not be read, e.g. ${unread[0]!.url}: ${unread[0]!.error!.slice(15)}`));
     say();
     if (asked.smart && !stopped) { for (const l of smartTable(meta)) say(l); }

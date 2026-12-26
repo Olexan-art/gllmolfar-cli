@@ -95,14 +95,15 @@ async function run(a: Args, argv: string[]): Promise<number> {
       if (a.view !== undefined && (a.command !== "embed" || !/^(site|headings)$/.test(a.view))) throw new Say(a.command === "embed" ? `--view takes site or headings, not "${a.view}".` : "--view belongs to embed.", "gllmolfar embed --view site");
       if (a.map && a.command !== "topics") throw new Say("--map belongs to topics.", "gllmolfar topics --map");
       const x = m(), e = await import("./embed.js"), r = await import("./reports.js"), v = await import("./views.js"); if (!a.json && !a.quiet) head(x);
-      if (a.view === "headings") { const h = await e.embedHeadings(x, a); if (a.json) return json(v.headingsData(x, h)); if (!a.quiet) await v.showHeadings(x, h, a.top ?? 10, a.out); return 0; }
+      if (a.view === "headings") { const h = await e.embedHeadings(x, a); if (a.json) { const d = v.headingsData(x, h); if (a.out) r.save(a.out, d.pages); return json(v.first(d, a.top)); } if (!a.quiet) await v.showHeadings(x, h, a.top ?? 10, a.out); return 0; }
       await e.embedCrawl(x, a, (a.command === "embed" && !a.view) || !!a.use || a.deep);
       if (!readTopics(x.id)) throw new Say("The topics were not made.");
       if (a.view || a.map) {
-        if (a.json) return json(a.map ? v.mapData(x) : v.siteData(x)); if (a.quiet) return 0;
-        await (a.map ? v.showMap(x) : v.showSite(x, a.top ?? 5)); return 0;
+        const d = a.json || a.out ? (a.map ? v.mapData(x) : v.siteData(x)) : null; if (a.out) r.save(a.out, d!.pages);
+        if (a.json) return json("twins" in d! ? { ...v.first(d, a.top), twins_total: d.twins.length, twins: d.twins.slice(0, a.top ?? 50) } : v.first(d!, a.top));
+        if (!a.quiet) { await (a.map ? v.showMap(x) : v.showSite(x, a.top ?? 5)); if (a.out) process.stdout.write(`  ${green("Saved")} to ${a.out}\n`); } return 0;
       }
-      if (a.json) { const d = r.topicsData(x); return json(a.command === "twins" ? { crawl: x.id, pairs: d.twins } : { crawl: x.id, ...d, twins: d.twins.length }); }
+      if (a.json) { const d = r.topicsData(x); return json(a.command === "twins" ? { crawl: x.id, pairs_total: d.twins.length, pairs: a.top ? d.twins.slice(0, a.top) : d.twins } : { crawl: x.id, ...d, twins: d.twins.length }); }
       if (a.quiet && !a.out) return 0;
       if (a.command === "twins") r.showTwins(x, a.top ?? 10, a.out); else r.showTopics(x, a.top ?? 8, a.out);
       return 0;

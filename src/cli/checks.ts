@@ -15,6 +15,7 @@ export const BROKEN: Check = { key: "broken", what: "broken pages (4xx, 5xx, no 
 /** In the order they are shown: what to fix first, then the rest. */
 export const CHECKS: Check[] = [
   { key: "captcha", what: "a bot check instead of the page", first: true },
+  { key: "js", what: "empty until JavaScript runs", first: true },
   { key: "notitle", what: "no title", first: true },
   { key: "sametitle", what: "same title as another page", first: true },
   { key: "copies", what: "same text as another page", first: true },
@@ -83,10 +84,12 @@ export function findAll(all: PageRecord[], meta: Pick<Meta, "summary" | "state">
   const f: Record<string, PageRecord[]> = {
     broken: pages.filter(isBroken),
     captcha: pages.filter((p) => !!p.challenge),
+    js: open.filter((p) => p.jsShell),
     notitle: open.filter((p) => !p.title),
     sametitle: groups((p) => (p.title ? langTextKey(lang(p), p.title.trim().toLowerCase()) : "")),
     copies: groups((p) => (p.wordCount >= 20 ? p.contentHash : "")),
-    noh1: open.filter((p) => !p.h1.length),
+    // on an empty app page a missing heading and few words are the same fault, said once under js
+    noh1: open.filter((p) => !p.h1.length && !p.jsShell),
     slow: pages.filter((p) => p.responseMs > 1000),
     twins: pages.filter((p) => twin.has(p.url)),
     redirects: pages.filter((p) => (p.redirectChain.length > 0 || (p.status >= 300 && p.status < 400)) && !upgrade(p)),
@@ -100,7 +103,7 @@ export function findAll(all: PageRecord[], meta: Pick<Meta, "summary" | "state">
     schema: good.filter((p) => (p.schemaErrors?.length ?? 0) > 0),
     nodesc: open.filter((p) => !p.metaDescription),
     samedesc: groups((p) => (p.metaDescription ? langTextKey(lang(p), p.metaDescription.trim().toLowerCase()) : "")),
-    thin: open.filter((p) => p.wordCount < 50),
+    thin: open.filter((p) => p.wordCount < 50 && !p.jsShell),
     limited: pages.filter((p) => p.status === 429 && !p.challenge),
   };
   return new Map(Object.entries(f));
@@ -119,7 +122,7 @@ export function detail(key: string, p: PageRecord): string {
     case "insecure": return `${p.insecureOutlinks} links`;
     case "nofollow": return `${p.nofollowOutlinks} links`;
     case "schema": return [...new Set(p.schemaErrors)].join(", ");
-    case "thin": return `${p.wordCount} words`;
+    case "js": case "thin": return `${p.wordCount} words`;
     case "deep": return `${p.depth} clicks`;
     default: return "";
   }

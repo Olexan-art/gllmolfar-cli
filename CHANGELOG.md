@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1 (2026-12-26)
+
+- A new check, `js`: pages that come empty from the server and get their text only when JavaScript runs. They were counted as thin pages and pages without H1 before, so `--fail-on thin` and `noh1` no longer count them; use `--fail-on js`
+- `embed --view site`, `embed --view headings` and `topics --map` with `--json` give 50 pages and `pages_total`; `--top N` gives more, `--out FILE` saves them all
+- `twins --json` obeys `--top` and tells `pairs_total`
+- A saved crawl also keeps the words of links, the pictures and the accessibility checks of each page. The file is larger, about 6 KB a page
+
 ## 0.2.0 (2026-12-26)
 
 - `gllmolfar embed --view site`: how close each page is to the subject of the site, and the pages far from it

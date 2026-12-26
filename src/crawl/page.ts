@@ -241,6 +241,10 @@ export function parsePage(input: ParseInput): Omit<
     if ($(el).closest("script, style, noscript, template, svg").length) return;
     chromeWords += words(textOf(el));
   });
+  // an app's container with nothing in it, and a script to fill it; a short page a server built has its words there
+  const shell = text.wordCount < 50 && $("script[src], script[type=module]").length > 0 && (() => {
+    const box = $("#root, #app, #__next, #__nuxt, #svelte, #___gatsby, app-root").get(0); return !!box && words(textOf(box)) < 10;
+  })();
   let headingSkips = 0, prevLevel = 0, questionHeadings = 0;
   $("h1, h2, h3, h4, h5, h6").each((_, el) => {
     const lvl = Number((el as { tagName?: string }).tagName?.slice(1)) || 0;
@@ -308,6 +312,7 @@ export function parsePage(input: ParseInput): Omit<
     schemaTypes,
     lang: clean($("html").attr("lang")),
     wordCount: text.wordCount,
+    ...(shell ? { jsShell: true as const } : {}),
     textRatioPct: text.textRatioPct,
     // Sha1, not the 32-bit simpleHash: at 10,000 pages a 32-bit hash collides often enough to invent duplicates.
     contentHash: text.bodyText ? createHash("sha1").update(text.bodyText).digest("hex").slice(0, 16) : "",

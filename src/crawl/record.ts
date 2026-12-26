@@ -76,6 +76,8 @@ export interface PageRecord {
   wordCount: number;
   /** Words in the HTML as served, before JavaScript ran. Equals wordCount when the page was not rendered. */
   rawWordCount: number;
+  /** The served HTML is an empty app container (React, Vue, Angular, Svelte): the text comes only when JavaScript runs. */
+  jsShell?: true;
   /** True when the record was read from the JavaScript-rendered page. */
   rendered: boolean;
   /**

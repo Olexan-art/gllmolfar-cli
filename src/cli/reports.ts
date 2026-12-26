@@ -42,6 +42,8 @@ function mostly(pages: PageRecord[], sec: (u: string) => string): string {
   const m = new Map<string, number>(); for (const p of pages) m.set(sec(p.url), (m.get(sec(p.url)) ?? 0) + 1);
   return [...m].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "";
 }
+/** Said where empty app pages are found, so nobody takes the crawler for broken. */
+export const JS_NOTE = ["These pages are rendered by JavaScript: the server sends them without their text (no SSR). This crawler reads", "what the server sends, and so do many AI crawlers. GLLmolfar Desktop can open such pages in a browser:", "https://www.getlooploop.com/gllmolfar"];
 /** What part of the site a report speaks for, when it is not all of it. */
 export function scope(m: Meta): string | null {
   const s = m.summary;
@@ -67,6 +69,7 @@ export function showErrors(m: Meta) {
     if (!d.embeddings) L.push(`  ${dim("not read ")}  ${link(padR("twins", 10))} ${padR("say the same as another page", 40)} ${padL("", 6)}   ${dim("needs embeddings: gllmolfar topics")}`);
     rest.filter((c) => c.fix !== "first").forEach(line);
   }
+  if (rest.some((c) => c.check === "js")) L.push("", ...JS_NOTE.map((x) => `  ${dim(x)}`));
   if (d.scope) L.push("", `  ${dim(d.scope)}`);
   const top = b.pages ? b : rest[0];
   L.push("", top ? next(`gllmolfar errors ${top.check}`, "shows the pages") : `  ${green("Nothing to fix was found.")}`);
@@ -100,6 +103,7 @@ export function showErrorPages(m: Meta, key: string, top: number, file?: string)
     if (p.linked_from) L.push(`     ${dim(`linked from ${cut(p.linked_from.map(pathOf).join(", "), w - 14)}`)}`);
   }
   L.push("", file ? `  ${green("Saved")} ${plural(d.total, "page")} to ${file}` : d.total > top ? `  ${num(top)} of ${num(d.total)}. ${dim(`--out ${key}.csv saves them all.`)}` : `  ${plural(d.total, "page")}.`);
+  if (key === "js") L.push("", ...JS_NOTE.map((x) => `  ${dim(x)}`));
   if (d.scope) L.push(`  ${dim(d.scope)}`);
   out(L);
 }

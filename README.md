@@ -54,7 +54,7 @@ gllmolfar embed --view headings          # titles that do not say what the page 
 
 <img alt="gllmolfar topics: the model reads 500 pages of getlooploop.com and groups them by topic (sped up)" src="https://raw.githubusercontent.com/Olexan-art/gllmolfar-cli/main/docs/embed-topics.gif">
 
-Three pictures come from the same vectors. Each one also gives its numbers with `--json`.
+Three pictures come from the same vectors. Each one also gives its numbers with `--json`: 50 pages and their whole number, more with `--top N`, all of them with `--out FILE`.
 
 - `gllmolfar topics --map`: every point is a page, every island a topic.
 - `gllmolfar embed --view site`: how close each page is to the subject of the site. A page far from it is not always a mistake; look at the list and decide.
@@ -134,7 +134,7 @@ Each subdomain is read under its own robots.txt. Only robots.txt and sitemap fil
 
 ## How it behaves on a site
 
-It signs itself `GLLmolfar-CLI/0.2.0 (linux; user-initiated; +https://github.com/Olexan-art/gllmolfar-cli)`.
+It signs itself `GLLmolfar-CLI/0.2.1 (linux; user-initiated; +https://github.com/Olexan-art/gllmolfar-cli)`.
 
 | Rule | What it does |
 |---|---|

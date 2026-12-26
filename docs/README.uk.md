@@ -59,7 +59,7 @@ gllmolfar crawl https://example.com --subdomains    # також blog.example.co
 
 <img alt="gllmolfar topics: модель читає 500 сторінок getlooploop.com і групує їх за темами (прискорено)" src="https://raw.githubusercontent.com/Olexan-art/gllmolfar-cli/main/docs/embed-topics.gif">
 
-З тих самих векторів виходять три картини. Кожна віддає й свої числа через `--json`.
+З тих самих векторів виходять три картини. Кожна віддає й свої числа через `--json`: 50 сторінок і скільки їх усього, більше з `--top N`, усі з `--out ФАЙЛ`.
 
 - `gllmolfar topics --map`: кожна точка — сторінка, кожен острів — тема.
 - `gllmolfar embed --view site`: наскільки кожна сторінка близька до теми сайту. Далека сторінка не завжди помилка: подивіться список і вирішіть.

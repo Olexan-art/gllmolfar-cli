@@ -4,7 +4,7 @@ import { stripVTControlCharacters } from "node:util";
 export type RGB = readonly [number, number, number];
 export const BLUE: RGB = [77, 139, 255], WHITE: RGB = [255, 255, 255], RED: RGB = [255, 92, 108], GROUND: RGB = [17, 19, 23];
 export const WAIT: RGB = [35, 39, 47], TRACK: RGB = [38, 43, 52];
-const GREEN: RGB = [92, 199, 154], YELLOW: RGB = [224, 174, 74], DIM: RGB = [141, 147, 160], LINK: RGB = [180, 203, 255];
+export const GREEN: RGB = [92, 199, 154], YELLOW: RGB = [224, 174, 74], DIM: RGB = [141, 147, 160], LINK: RGB = [180, 203, 255];
 
 /** 0 none, 1 the 256-colour palette, 2 true colour. */
 export function colorDepth(env: NodeJS.ProcessEnv, tty: boolean, platform: string = process.platform): 0 | 1 | 2 {
@@ -14,6 +14,7 @@ export function colorDepth(env: NodeJS.ProcessEnv, tty: boolean, platform: strin
 }
 let depth = colorDepth(process.env, !!process.stdout.isTTY);
 export const setColor = (d: 0 | 1 | 2) => { depth = d; };
+export const colored = () => depth > 0;
 /** Block characters need a UTF-8 console; without one the pictures use plain characters. */
 export const utf8 = process.platform === "win32" || /utf-?8/i.test(process.env.LC_ALL || process.env.LC_CTYPE || process.env.LANG || "");
 
@@ -48,13 +49,13 @@ export const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s
 export const plain = (s: string) => stripVTControlCharacters(String(s ?? "")).replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]+/g, " ").trim();
 
 const PART = " ▏▎▍▌▋▊▉█";
-export function bar(share: number, width: number): string {
+export function bar(share: number, width: number, color: RGB = BLUE): string {
   const v = Math.max(0, Math.min(1, share || 0)) * width;
-  if (!utf8) return blue("#".repeat(Math.round(v))) + dim("-".repeat(width - Math.round(v)));
+  if (!utf8) return paint("#".repeat(Math.round(v)), color) + dim("-".repeat(width - Math.round(v)));
   const full = Math.floor(v + 1e-9), rest = Math.round((v - full) * 8);
   const s = "█".repeat(full) + (rest && full < width ? PART[rest] : "");
   if (!depth) return s.padEnd(width, "░");
-  return paint(s.padEnd(width), BLUE, TRACK);
+  return paint(s.padEnd(width), color, TRACK);
 }
 
 /** A picture of square pixels: every character holds two of them, an upper and a lower half block. */
@@ -118,6 +119,13 @@ export class Live {
   /** Leaves what is drawn and gives the cursor back. */
   end() { this.restore(); process.off("exit", this.restore); this.was = []; }
 }
+/** Whether a picture may move: a person at a console that can show it, not a file, a script or a console without colour. */
+export const moving = () => !!process.stdout.isTTY && !process.env.CI && depth > 0 && utf8;
+/** Plays a picture for some seconds and leaves its last state as ordinary text, whole even when it is taller than the window. */
+export async function play(seconds: number, frame: (t: number) => string[]): Promise<void> {
+  if (moving()) { const live = new Live(), t0 = Date.now(); for (let t = 0; t < seconds; t = (Date.now() - t0) / 1000) { live.draw(frame(t)); await sleep(40); } live.draw([]); live.end(); }
+  process.stdout.write(frame(Infinity).join("\n") + "\n");
+}
 export const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 export const interactive = () => !!process.stdin.isTTY && !!process.stdout.isTTY && !process.env.CI;
 
@@ -135,7 +143,7 @@ export function keys<T>(on: (key: string) => T | undefined): Promise<T> {
     stdin.setRawMode(true); stdin.resume(); stdin.on("data", data);
   });
 }
-export const UP = "\x1b[A", DOWN = "\x1b[B";
+export const UP = "\x1b[A", DOWN = "\x1b[B", RIGHT = "\x1b[C", LEFT = "\x1b[D";
 const cursor = () => (utf8 ? "›" : ">");
 
 /** One choice of several, with the arrow keys. */

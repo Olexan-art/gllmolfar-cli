@@ -20,7 +20,7 @@ export function home(): string {
 export const at = (...p: string[]) => join(home(), ...p);
 const dir = (p: string) => { mkdirSync(p, { recursive: true }); return p; };
 /** Written beside and renamed over, so a power cut leaves the old file or the new one, never half of one. */
-function writeSafe(path: string, data: string | Uint8Array, mode = 0o644) { const tmp = `${path}.${process.pid}.tmp`; writeFileSync(tmp, data, { mode }); renameSync(tmp, path); }
+export function writeSafe(path: string, data: string | Uint8Array, mode = 0o644) { const tmp = `${path}.${process.pid}.tmp`; writeFileSync(tmp, data, { mode }); renameSync(tmp, path); }
 
 export type Part = "rank" | "embed" | "agent";
 export interface Config {
@@ -130,7 +130,7 @@ export function readPages(id: number, texts = false): PageRecord[] {
 }
 export const sizeOf = (id: number) => { try { return statSync(file(id)).size; } catch { return 0; } };
 export const crawlFile = (id: number) => file(id);
-export function removeCrawl(id: number) { for (const e of ["recpack", "json", "vec", "topics.json"]) rmSync(file(id, e), { force: true }); }
+export function removeCrawl(id: number) { for (const e of ["recpack", "json", "vec", "topics.json", "headings.json"]) rmSync(file(id, e), { force: true }); }
 
 /** The crawl a report is about: the one named, or the newest that has pages. */
 export function pickCrawl(o: { id?: string; site?: string }): Meta {
@@ -179,6 +179,11 @@ export function readVectors(id: number, model?: string): Vectors | null {
 }
 export const saveTopics = (id: number, a: Analysis) => writeSafe(file(id, "topics.json"), JSON.stringify(a));
 export function readTopics(id: number): Analysis | null { try { return JSON.parse(readFileSync(file(id, "topics.json"), "utf8")); } catch { return null; } }
+
+/** How well the title, H1 and description of each page say what its text says: the closeness of their vectors. */
+export interface Headings { model: string; fit: Record<string, number> }
+export const saveHeadings = (id: number, h: Headings) => writeSafe(file(id, "headings.json"), JSON.stringify(h));
+export function readHeadings(id: number): Headings | null { try { const h = JSON.parse(readFileSync(file(id, "headings.json"), "utf8")); return h?.fit ? h : null; } catch { return null; } }
 
 /** What a running crawl says about itself, for `status`, and how it hears `pause`, `resume` and `stop`. */
 export interface Run { pid: number; id: number; site: string; state: "crawling" | "paused" | "finishing" | "embedding"; pages: number; total: number; left: number | null; at: number }

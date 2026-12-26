@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net";
 export interface Site { url: string; hits: Map<string, number>; agents: Set<string>; close(): Promise<void> }
 const words = (seed: string, n: number) => Array.from({ length: n }, (_, i) => `${seed}${i % 17} word${(i * 7) % 31}`).join(" ");
 
-export async function site(o: { products?: number; robots?: string | null; delay?: number; badEvery?: number; sections?: boolean } = {}): Promise<Site> {
+export async function site(o: { products?: number; robots?: string | null; delay?: number; badEvery?: number; sections?: boolean; found?: boolean } = {}): Promise<Site> {
   const N = o.products ?? 30, hits = new Map<string, number>(), agents = new Set<string>();
   const html = (title: string, body: string, head = "") => `<!doctype html><html lang="en"><head><title>${title}</title><meta name="description" content="About ${title}">${head}</head><body><nav><a href="/">Home</a><a href="/about">About</a><a href="/blog/">Blog</a><a href="/shop/">Shop</a></nav><main><h1>${title}</h1>${body}</main></body></html>`;
   const server: Server = createServer((q, r) => {
@@ -16,6 +16,7 @@ export async function site(o: { products?: number; robots?: string | null; delay
     if (path === "/sitemap.xml") return send(200, `<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${["/", "/about", "/blog/", "/shop/", ...Array.from({ length: 5 }, (_, i) => `/blog/post-${i}`), ...Array.from({ length: N }, (_, i) => `/shop/item-${i}`)].map((p) => `<url><loc>${base}${p}</loc></url>`).join("")}</urlset>`, { "content-type": "application/xml" });
     if (path === "/") return send(200, html("Small shop", `<p>${words("home", 80)}</p><a href="/old">Old</a><a href="/gone">Gone</a><a href="/hidden">Hidden</a><a href="/private/x">Private</a><a href="http://example.invalid/">Plain</a>`));
     if (path === "/about") return send(200, html("About us", `<p>${words("about", 90)}</p>`));
+    if (path === "/gone" && o.found) return send(200, html("Found again", `<p>${words("found", 90)}</p>`));
     if (path === "/hidden") return send(200, html("Hidden", `<p>${words("hidden", 60)}</p>`, '<meta name="robots" content="noindex">'));
     if (path === "/old") return send(301, "", { location: "/about" });
     if (path === "/blog/") return send(200, html("Blog", `<p>${words("blog", 60)}</p>${Array.from({ length: 5 }, (_, i) => `<a href="/blog/post-${i}">Post ${i}</a>`).join("")}`));

@@ -25,8 +25,9 @@ const HELP = (): string => {
   ${c("errors", 7)}[check]      what is wrong, or the pages of one check   ${dim("(--since last: what changed)")}
   ${c("sections", 20)}pages, link weight and errors by section   ${dim("(--by depth)")}
   ${c("pagerank", 20)}the link weight table
-  ${blue("topics")}, ${blue("twins")}       what the site is about, pages that say the same
+  ${blue("topics")}, ${blue("twins")}       what the site is about, pages that say the same   ${dim("(topics --map: as a picture)")}
   ${c("embed", 20)}reads the pages again for topics   ${dim("(--deep: every section of a page)")}
+      --view V       site: pages far from its subject; headings: titles that do not say what the page says
   ${c("models", 20)}which model reads the pages: use NAME, test, remove NAME   ${dim("(test: compares them on your site)")}
   ${c("explain", 20)}what to fix first, in plain words, by a model you choose
   ${c("connect", 20)}let an AI agent run the crawler
@@ -91,14 +92,22 @@ async function run(a: Args, argv: string[]): Promise<number> {
       const r = await import("./reports.js"), x = m(); if (a.json) { const d = r.rankData(x); if (a.out) r.save(a.out, d); return json(a.top ? d.slice(0, a.top) : d); } head(x); r.showRank(x, a.top ?? 10, a.out); return 0;
     }
     case "embed": case "topics": case "twins": {
-      const x = m(), e = await import("./embed.js"), r = await import("./reports.js"); if (!a.json && !a.quiet) head(x);
-      await e.embedCrawl(x, a, a.command === "embed" || !!a.use || a.deep);
+      if (a.view !== undefined && (a.command !== "embed" || !/^(site|headings)$/.test(a.view))) throw new Say(a.command === "embed" ? `--view takes site or headings, not "${a.view}".` : "--view belongs to embed.", "gllmolfar embed --view site");
+      if (a.map && a.command !== "topics") throw new Say("--map belongs to topics.", "gllmolfar topics --map");
+      const x = m(), e = await import("./embed.js"), r = await import("./reports.js"), v = await import("./views.js"); if (!a.json && !a.quiet) head(x);
+      if (a.view === "headings") { const h = await e.embedHeadings(x, a); if (a.json) return json(v.headingsData(x, h)); if (!a.quiet) await v.showHeadings(x, h, a.top ?? 10, a.out); return 0; }
+      await e.embedCrawl(x, a, (a.command === "embed" && !a.view) || !!a.use || a.deep);
       if (!readTopics(x.id)) throw new Say("The topics were not made.");
+      if (a.view || a.map) {
+        if (a.json) return json(a.map ? v.mapData(x) : v.siteData(x)); if (a.quiet) return 0;
+        await (a.map ? v.showMap(x) : v.showSite(x, a.top ?? 5)); return 0;
+      }
       if (a.json) { const d = r.topicsData(x); return json(a.command === "twins" ? { crawl: x.id, pairs: d.twins } : { crawl: x.id, ...d, twins: d.twins.length }); }
       if (a.quiet && !a.out) return 0;
       if (a.command === "twins") r.showTwins(x, a.top ?? 10, a.out); else r.showTopics(x, a.top ?? 8, a.out);
       return 0;
     }
+    case "board": return (await import("./board.js")).board(a, m());
     case "explain": return (await import("./agent.js")).explain(m(), a);
     case "connect": return (await import("./agent.js")).connect({ on: a.on, to: a.rest[0] });
     case "mcp": setColor(0); return (await import("./agent.js")).serve();

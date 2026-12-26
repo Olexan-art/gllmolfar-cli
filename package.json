@@ -1,0 +1,62 @@
+{
+  "name": "gllmolfar",
+  "version": "0.1.0",
+  "description": "Free open-source SEO crawler for the terminal: errors, smart scan of large sites, internal PageRank, and topics and look-alike pages by embeddings computed on your own computer. No account.",
+  "license": "Apache-2.0",
+  "author": "Olexan-art",
+  "type": "module",
+  "bin": {
+    "gllmolfar": "dist/bin.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "README.uk.md",
+    "AGENTS.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "engines": {
+    "node": ">=22.15"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Olexan-art/gllmolfar-cli.git"
+  },
+  "homepage": "https://github.com/Olexan-art/gllmolfar-cli#readme",
+  "bugs": {
+    "url": "https://github.com/Olexan-art/gllmolfar-cli/issues"
+  },
+  "keywords": [
+    "seo",
+    "crawler",
+    "seo-audit",
+    "cli",
+    "linux",
+    "sitemap",
+    "pagerank",
+    "internal-linking",
+    "embeddings",
+    "broken-links",
+    "mcp",
+    "robots-txt"
+  ],
+  "scripts": {
+    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --import tsx --test \"test/*.test.ts\" \"test/engine/*.test.ts\"",
+    "dev": "node --import tsx src/bin.ts",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "@hromada/recpack": "^1.12.0",
+    "cheerio": "1.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "@xterm/xterm": "^6.0.0",
+    "tsx": "4.20.6",
+    "typescript": "7.0.2"
+  }
+}

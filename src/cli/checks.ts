@@ -1,0 +1,113 @@
+/** What is wrong with a site, page by page. One list for the screen, --json, --fail-on, the agent and the comparison. */
+import type { PageRecord } from "../crawl/record.js";
+import { bodyUnread, langTextKey } from "../crawl/rules.js";
+import { isCdnServiceUrl } from "../crawl/serviceUrl.js";
+import { urlLang } from "../crawl/locales.js";
+import { withoutTracking } from "../crawl/tracking.js";
+import { samePageSeries } from "../crawl/pagination.js";
+import { mapSection } from "../crawl/mapSection.js";
+import type { Analysis, CannibalPair } from "../topics/analyze.js";
+import type { Meta } from "./store.js";
+
+export interface Check { key: string; what: string; first: boolean; note?: string }
+export const BROKEN: Check = { key: "broken", what: "broken pages (4xx, 5xx, no answer)", first: true };
+/** In the order they are shown: what to fix first, then the rest. */
+export const CHECKS: Check[] = [
+  { key: "captcha", what: "a bot check instead of the page", first: true },
+  { key: "notitle", what: "no title", first: true },
+  { key: "sametitle", what: "same title as another page", first: true },
+  { key: "copies", what: "same text as another page", first: true },
+  { key: "noh1", what: "no main heading (H1)", first: true },
+  { key: "slow", what: "answered slower than 1 s", first: true },
+  { key: "twins", what: "say the same as another page", first: true, note: "needs embeddings" },
+  { key: "redirects", what: "redirects", first: false },
+  { key: "insecure", what: "link to http:// pages", first: false },
+  { key: "closed", what: "left out of search (noindex, canonical)", first: false },
+  { key: "nofollow", what: "internal links with nofollow", first: false },
+  { key: "orphans", what: "no internal links lead here", first: false },
+  { key: "sitemap", what: "not in the sitemap", first: false },
+  { key: "schema", what: "required schema properties missing", first: false },
+  { key: "nodesc", what: "no description", first: false },
+  { key: "samedesc", what: "same description as another page", first: false },
+  { key: "thin", what: "fewer than 50 words", first: false },
+  { key: "deep", what: "4 clicks or more from home", first: false },
+  { key: "limited", what: "the site asked to slow down (429)", first: false },
+];
+export const checkOf = (key: string) => (key === "broken" ? BROKEN : CHECKS.find((c) => c.key === key));
+
+export const isBroken = (p: PageRecord) => !p.challenge && (p.status === 0 || bodyUnread(p) || (p.status >= 400 && p.status !== 429));
+const ok = (p: PageRecord) => p.status === 200 && p.isHtml && !p.challenge && !bodyUnread(p);
+const lang = (p: PageRecord) => urlLang(p.url) || (p.lang || "").slice(0, 2).toLowerCase();
+
+/** The section of an address: its first folder, the folder's own page included; a page beside the home page is "/". */
+export function sectioner(pages: PageRecord[]): (url: string) => string {
+  const known = new Set(pages.map((p) => mapSection(p.url)));
+  return (url) => {
+    const s = mapSection(url); if (s !== "/") return s;
+    let seg: string[]; try { seg = new URL(url).pathname.split("/").filter(Boolean); } catch { return s; }
+    const own = "/" + (seg.at(-1) ?? ""); return seg.length && seg.length <= 2 && known.has(own) ? own : s;
+  };
+}
+
+/** Pairs a person would call twins: not one page under two campaign tags, not page 2 of a list, not a translation. */
+export function realPairs(a: Analysis | null, pages: PageRecord[]): CannibalPair[] {
+  if (!a) return [];
+  const by = new Map(pages.map((p) => [p.url, p]));
+  const rest = (u: string) => { try { const x = new URL(u), s = x.pathname.split("/").filter(Boolean); if (urlLang(u) && /^[a-z]{2}([-_][a-z]{2})?$/i.test(s[0] ?? "")) s.shift(); return s.join("/"); } catch { return u; } };
+  return a.pairs.filter(({ a: x, b: y }) => {
+    const p = by.get(x), q = by.get(y);
+    return p && q && !p.serviceClass && !q.serviceClass && withoutTracking(x) !== withoutTracking(y) && !samePageSeries(x, y) && !(urlLang(x) !== urlLang(y) && rest(x) === rest(y));
+  });
+}
+
+export type Found = Map<string, PageRecord[]>;
+export function findAll(all: PageRecord[], meta: Pick<Meta, "summary" | "state">, analysis: Analysis | null): Found {
+  const pages = all.filter((p) => !isCdnServiceUrl(p.url)), good = pages.filter(ok), open = good.filter((p) => p.indexable);
+  const groups = (key: (p: PageRecord) => string) => { const m = new Map<string, PageRecord[]>(); for (const p of open) { const k = key(p); if (k) { const g = m.get(k); if (g) g.push(p); else m.set(k, [p]); } } return [...m.values()].filter((g) => g.length > 1).flat(); };
+  const s = meta.summary, whole = meta.state === "done" && !s?.leftInQueue && s?.order !== "smart", links = whole && s?.mode !== "sitemap" && s?.mode !== "list";
+  const twin = new Set(realPairs(analysis, pages).flatMap((x) => [x.a, x.b]));
+  const upgrade = (p: PageRecord) => p.url.replace(/^http:/, "https:") === p.finalUrl;
+  const f: Record<string, PageRecord[]> = {
+    broken: pages.filter(isBroken),
+    captcha: pages.filter((p) => !!p.challenge),
+    notitle: open.filter((p) => !p.title),
+    sametitle: groups((p) => (p.title ? langTextKey(lang(p), p.title.trim().toLowerCase()) : "")),
+    copies: groups((p) => (p.wordCount >= 20 ? p.contentHash : "")),
+    noh1: open.filter((p) => !p.h1.length),
+    slow: pages.filter((p) => p.responseMs > 1000),
+    twins: pages.filter((p) => twin.has(p.url)),
+    redirects: pages.filter((p) => (p.redirectChain.length > 0 || (p.status >= 300 && p.status < 400)) && !upgrade(p)),
+    insecure: good.filter((p) => p.insecureOutlinks > 0),
+    closed: good.filter((p) => !p.indexable),
+    nofollow: good.filter((p) => p.nofollowOutlinks > 0),
+    // these three need the whole site: over a part of it they would accuse pages the crawl simply had not reached
+    orphans: links ? open.filter((p) => p.inlinks === 0 && p.depth !== 0) : [],
+    sitemap: whole && s?.sitemapComplete ? open.filter((p) => !p.inSitemap) : [],
+    deep: links ? good.filter((p) => p.depth !== null && p.depth >= 4) : [],
+    schema: good.filter((p) => (p.schemaErrors?.length ?? 0) > 0),
+    nodesc: open.filter((p) => !p.metaDescription),
+    samedesc: groups((p) => (p.metaDescription ? langTextKey(lang(p), p.metaDescription.trim().toLowerCase()) : "")),
+    thin: open.filter((p) => p.wordCount < 50),
+    limited: pages.filter((p) => p.status === 429 && !p.challenge),
+  };
+  return new Map(Object.entries(f));
+}
+
+/** What a page shows under a check: the fact that put it there. */
+export function detail(key: string, p: PageRecord): string {
+  switch (key) {
+    case "broken": return p.status ? `${p.status}` : "no answer";
+    case "captcha": return p.challenge ?? "";
+    case "slow": return `${(p.responseMs / 1000).toFixed(1)} s`;
+    case "sametitle": return p.title;
+    case "samedesc": return p.metaDescription;
+    case "redirects": return `${p.redirectChain[0]?.status ?? p.status}, goes to ${p.finalUrl}`;
+    case "closed": return p.indexabilityStatus;
+    case "insecure": return `${p.insecureOutlinks} links`;
+    case "nofollow": return `${p.nofollowOutlinks} links`;
+    case "schema": return [...new Set(p.schemaErrors)].join(", ");
+    case "thin": return `${p.wordCount} words`;
+    case "deep": return `${p.depth} clicks`;
+    default: return "";
+  }
+}

@@ -1,0 +1,132 @@
+# GLLmolfar CLI
+
+**A free, open-source SEO crawler for the terminal.** It reads a website, says what is wrong with it, shows how link weight flows, and groups the pages by what they say with a small model on your own computer. No account, no key.
+
+[![ci](https://github.com/Olexan-art/gllmolfar-cli/actions/workflows/ci.yml/badge.svg)](https://github.com/Olexan-art/gllmolfar-cli/actions/workflows/ci.yml)
+[![license](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+[![node](https://img.shields.io/badge/node-%E2%89%A5%2022.15-blue)](package.json)
+
+English · [Українська](README.uk.md)
+
+```sh
+npm i -g https://github.com/Olexan-art/gllmolfar-cli/releases/download/v0.1.0/gllmolfar-0.1.0.tgz
+gllmolfar
+```
+
+The first run asks what you need and installs only that.
+
+<img alt="A crawl of getlooploop.com: every pixel is a page, every block of columns is a section" src="https://raw.githubusercontent.com/Olexan-art/gllmolfar-cli/main/docs/crawl.gif">
+
+It runs wherever there is a console and Node.js 22.15 or newer: Linux, Windows, macOS, a server without a screen.
+
+## Use
+
+```sh
+gllmolfar crawl https://your-site.com    # read the site; Ctrl+C stops, the same command goes on
+gllmolfar errors                         # what to fix first
+gllmolfar errors slow --out slow.csv     # the pages of one check, as a file
+gllmolfar errors --since last            # new, fixed and still there since the crawl before
+gllmolfar sections                       # link weight, pages and speed by section
+gllmolfar pagerank --top 20              # the pages with the most link weight
+gllmolfar topics                         # what the site is about
+gllmolfar twins                          # pages that say the same
+```
+
+<img alt="gllmolfar errors: what is wrong, how many pages, where" src="https://raw.githubusercontent.com/Olexan-art/gllmolfar-cli/main/docs/errors.png">
+
+<img alt="gllmolfar sections: link weight, pages and speed by section" src="https://raw.githubusercontent.com/Olexan-art/gllmolfar-cli/main/docs/sections.png">
+
+<img alt="gllmolfar pagerank: the pages with the most link weight" src="https://raw.githubusercontent.com/Olexan-art/gllmolfar-cli/main/docs/pagerank.png">
+
+## Large sites: the smart scan
+
+`gllmolfar crawl https://shop.example --smart` reads 1,500 pages (or `--max N`) instead of all of them. It sorts addresses into patterns (`/catalog/*`, `/tag/*`), notices which patterns have problems, reads more there (Thompson sampling), and at the end says how many pages of each pattern are expected to have a problem, with a 90% range. When a sitemap lists more than 5,000 addresses, `crawl` asks which way you want.
+
+## Topics on your own computer
+
+`gllmolfar add embed` installs a small model once. It reads each page on the processor; the texts do not leave the computer. Pages that did not change since an earlier crawl are not read again. You choose the model, at the first run or later:
+
+| Model | Download | For whom |
+|---|---|---|
+| `gemma` EmbeddingGemma 300M | 330 MB | The default: the most exact in our tests |
+| `harrier` Harrier 270M | 364 MB | Sometimes better for Ukrainian and Polish |
+| `e5` E5 small | 135 MB | A small server: several times faster, a little less exact |
+
+The runtime takes about 475 MB on disk beside the model.
+
+```sh
+gllmolfar models                  # what is installed, what is in use
+gllmolfar models test             # compares them on your own site
+gllmolfar models use e5           # change it; ollama:NAME and lmstudio:NAME work too
+gllmolfar models remove harrier   # free the disk
+gllmolfar update                  # is there a newer version of the program or a model
+```
+
+<img alt="gllmolfar models test: how often each model finds the right text, by language, and its speed" src="https://raw.githubusercontent.com/Olexan-art/gllmolfar-cli/main/docs/models.png">
+
+The test takes headings from your newest crawl and counts how often a model finds the text that belongs to each, by language, and how fast it reads. It advises a change only when the difference is larger than luck.
+
+For a server too weak for a model: `--use openrouter --model NAME` with your own key; then the texts do go to OpenRouter.
+
+## AI agents and models
+
+```sh
+gllmolfar connect                 # gives the crawler to Claude Code, Codex or Hermes (MCP)
+gllmolfar explain --use ollama    # a model reads the report and says what to fix first
+```
+
+An agent gets ten tools: start a crawl, watch it, read errors, sections, link weight, topics. `explain` sends the model the report (counts, sections, a few addresses), never the pages.
+
+## A crawler on a server, you on a laptop
+
+```sh
+gllmolfar --on me@my-server crawl https://example.com   # starts there; close the window
+gllmolfar --on me@my-server status                      # also pause, resume, stop, errors, topics
+gllmolfar connect --on me@my-server                     # your agent here runs the crawler there
+```
+
+It is plain SSH: no port to open, no account, no new password. GLLmolfar must be installed on both computers.
+
+## Scripts, cron, CI
+
+```sh
+0 3 * * 0  gllmolfar crawl https://example.com --quiet --out /var/seo/pages.csv
+```
+```yaml
+- run: npx -y https://github.com/Olexan-art/gllmolfar-cli/releases/download/v0.1.0/gllmolfar-0.1.0.tgz crawl $PREVIEW_URL --max 300 --fail-on 4xx,5xx
+```
+
+Every command takes `--json`. Exit codes: `0` all is well, `2` found what `--fail-on` asked about, `1` the crawl failed, `130` stopped.
+
+## How it behaves on a site
+
+It signs itself `GLLmolfar-CLI/0.1.0 (linux; user-initiated; +https://github.com/Olexan-art/gllmolfar-cli)`.
+
+| Rule | What it does |
+|---|---|
+| robots.txt | Always obeyed, there is no switch. Rules for `gllmolfar` win over `*`. A closed site is not read, and you are told why |
+| Crawl-delay | Kept |
+| 429 and 503 | Pauses for as long as `Retry-After` says, then goes slower |
+| A server that slows down | The pace drops, and comes back when the server does |
+| Usual pace | Up to 5 pages a second, 4 at a time; `--slow` is one page at a time |
+| CAPTCHA | Never passed around; marked as such |
+
+It does not run JavaScript: it reads the HTML the server sends. It does not work with sites in the .ru and .by domains.
+
+## What is kept, and where
+
+Crawls are files in `~/.local/share/gllmolfar` (Linux), `~/Library/Application Support/gllmolfar-cli` (macOS) or `%LOCALAPPDATA%\gllmolfar-cli` (Windows), packed by [recpack](https://github.com/Olexan-art/recpack). `gllmolfar crawls` lists them, `export 12 --out site.recpack` makes one file you can `import` on another computer, `remove 12` deletes one. Set `GLLMOLFAR_HOME` to keep them elsewhere.
+
+There is no telemetry. The program talks to the site you name, to npm and Hugging Face when you add embeddings, to GitHub when you ask for `update`, and to the model server you choose.
+
+## Limits, said plainly
+
+- A crawl is held in memory while it runs: plan about 1 GB for 100,000 pages, and use `--smart` for larger sites.
+- A smart scan is a sample. Checks that need the whole site (pages without links, missing from the sitemap) are left out of it.
+- `twins` was tuned for EmbeddingGemma. The other two models of the list are brought to its scale; with a model of your own server the percentages mean something a little different.
+
+## Also from us
+
+[GLLmolfar](https://www.getlooploop.com/gllmolfar) is the desktop program: the same crawler with a window, Search Console, a board of changes and reports. The two are separate, and this one does not need it.
+
+Apache-2.0. Found a fault? [Tell us](https://github.com/Olexan-art/gllmolfar-cli/issues), with the output of the command under `--debug`.

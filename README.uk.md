@@ -1,0 +1,90 @@
+# GLLmolfar CLI
+
+**Безкоштовний SEO-краулер з відкритим кодом для консолі.** Читає сайт, каже, що на ньому не так, показує, як розходиться вага посилань, і групує сторінки за змістом невеликою моделлю на вашому комп’ютері. Без реєстрації і без ключів.
+
+[English](README.md) · Українська
+
+```sh
+npm i -g https://github.com/Olexan-art/gllmolfar-cli/releases/download/v0.1.0/gllmolfar-0.1.0.tgz
+gllmolfar
+```
+
+Перший запуск питає, що вам потрібно, і встановлює лише це.
+
+<img alt="Скан getlooploop.com: кожен піксель це сторінка, кожен блок колонок це розділ" src="https://raw.githubusercontent.com/Olexan-art/gllmolfar-cli/main/docs/crawl.gif">
+
+Працює всюди, де є консоль і Node.js 22.15 або новіший: Linux, Windows, macOS, сервер без екрана.
+
+## Як користуватись
+
+```sh
+gllmolfar crawl https://your-site.com    # прочитати сайт; Ctrl+C зупиняє, та сама команда продовжує
+gllmolfar errors                         # що виправити спершу
+gllmolfar errors slow --out slow.csv     # сторінки однієї перевірки у файл
+gllmolfar errors --since last            # що нове, що виправлено, що лишилось
+gllmolfar sections                       # вага посилань, сторінки і швидкість за розділами
+gllmolfar pagerank --top 20              # сторінки з найбільшою вагою
+gllmolfar topics                         # про що сайт
+gllmolfar twins                          # сторінки, які кажуть те саме
+```
+
+<img alt="gllmolfar errors: що не так, на скількох сторінках і де" src="https://raw.githubusercontent.com/Olexan-art/gllmolfar-cli/main/docs/errors.png">
+
+<img alt="gllmolfar sections: вага посилань, сторінки й швидкість за розділами" src="https://raw.githubusercontent.com/Olexan-art/gllmolfar-cli/main/docs/sections.png">
+
+<img alt="gllmolfar pagerank: сторінки з найбільшою вагою посилань" src="https://raw.githubusercontent.com/Olexan-art/gllmolfar-cli/main/docs/pagerank.png">
+
+## Великі сайти: розумний скан
+
+`gllmolfar crawl https://shop.example --smart` читає 1 500 сторінок (або `--max N`) замість усіх. Адреси діляться на шаблони (`/catalog/*`, `/tag/*`). Програма помічає, в яких шаблонах є помилки, і читає там більше. Наприкінці каже, скільки сторінок із помилками чекати в кожному шаблоні, з межами на 90%. Якщо в sitemap понад 5 000 адрес, `crawl` сам запитає, як читати.
+
+## Теми на вашому комп’ютері
+
+`gllmolfar add embed` один раз встановлює невелику модель. Вона читає сторінки на процесорі, тексти нікуди не йдуть. Сторінки, які не змінились від минулого скану, вдруге не читаються. Модель обираєте ви, під час першого запуску або пізніше:
+
+| Модель | Завантаження | Для кого |
+|---|---|---|
+| `gemma` EmbeddingGemma 300M | 330 МБ | Типова: найточніша в наших тестах |
+| `harrier` Harrier 270M | 364 МБ | Часом краща для української та польської |
+| `e5` E5 small | 135 МБ | Для слабкого сервера: у кілька разів швидша, трохи менш точна |
+
+Середовище для моделі займає ще близько 475 МБ.
+
+```sh
+gllmolfar models                  # що встановлено, що працює
+gllmolfar models test             # порівнює моделі на вашому сайті
+gllmolfar models use e5           # змінити; ollama:НАЗВА і lmstudio:НАЗВА теж працюють
+gllmolfar models remove harrier   # звільнити місце
+gllmolfar update                  # чи є новіша версія програми або моделі
+```
+
+<img alt="gllmolfar models test: як часто модель знаходить потрібний текст, за мовами, і її швидкість" src="https://raw.githubusercontent.com/Olexan-art/gllmolfar-cli/main/docs/models.png">
+
+Тест бере заголовки з вашого останнього скану й рахує, як часто модель знаходить текст, що стоїть під кожним, окремо для кожної мови, і як швидко вона читає. Змінити модель він радить лише тоді, коли різниця більша за випадкову.
+
+Для слабкого сервера: `--use openrouter --model НАЗВА` з вашим ключем, тоді тексти йдуть до OpenRouter.
+
+## Агенти й моделі
+
+```sh
+gllmolfar connect                 # дає краулер агенту: Claude Code, Codex або Hermes (MCP)
+gllmolfar explain --use ollama    # модель читає звіт і каже, що виправити спершу
+```
+
+## Краулер на сервері, ви за ноутбуком
+
+```sh
+gllmolfar --on me@my-server crawl https://example.com   # запускає там, вікно можна закрити
+gllmolfar --on me@my-server status                      # також pause, resume, stop, errors, topics
+gllmolfar connect --on me@my-server                     # ваш агент тут керує краулером там
+```
+
+Усе йде звичайним SSH: порт відкривати не треба. GLLmolfar має бути встановлений на обох комп’ютерах.
+
+## Правила на чужому сайті
+
+Краулер завжди виконує robots.txt, вимкнути це не можна. Тримає Crawl-delay, на 429 і 503 робить паузу і йде повільніше, читає до 5 сторінок за секунду, CAPTCHA не обходить. JavaScript не виконує. Не працює з сайтами в зонах .ru і .by. Телеметрії немає.
+
+Коди завершення: `0` усе гаразд, `2` знайдено те, про що просив `--fail-on`, `1` скан не вдався, `130` зупинено. Решта подробиць в [англійському README](README.md).
+
+Apache-2.0. Знайшли помилку? [Напишіть нам](https://github.com/Olexan-art/gllmolfar-cli/issues).

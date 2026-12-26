@@ -7,7 +7,7 @@
 [English](README.md) · Українська
 
 ```sh
-npm i -g https://github.com/Olexan-art/gllmolfar-cli/releases/download/v0.1.0/gllmolfar-0.1.0.tgz
+npm i -g https://github.com/Olexan-art/gllmolfar-cli/releases/download/v0.1.1/gllmolfar-0.1.1.tgz
 gllmolfar
 ```
 

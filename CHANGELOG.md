@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.1 (2026-12-26)
 
 - `--subdomains` and `--also DOMAIN`: read subdomains and other domains of the site, each under its own robots.txt. Redirects to other domains are named at the end; a site that moved is read at its new address
 - `--fail-on` takes limits (`slow:5%`), refuses `twins`, and a check that could not be made no longer passes

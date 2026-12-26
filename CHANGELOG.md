@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (2026-12-26)
 
 - A score from 0 to 100 at the top of `gllmolfar errors`, with what took the rest, and in `--json` and over MCP. The README says how it is counted. For a part of a site it says `Score (sample)`
 - `errors --since last` shows how the score moved. A check that only one of the two crawls has is left out of both numbers

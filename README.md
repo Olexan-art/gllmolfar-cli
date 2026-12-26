@@ -168,7 +168,7 @@ Each subdomain is read under its own robots.txt. Only robots.txt and sitemap fil
 
 ## How it behaves on a site
 
-It signs itself `GLLmolfar-CLI/0.2.2 (linux; user-initiated; +https://github.com/Olexan-art/gllmolfar-cli)`.
+It signs itself `GLLmolfar-CLI/0.3.0 (linux; user-initiated; +https://github.com/Olexan-art/gllmolfar-cli)`.
 
 | Rule | What it does |
 |---|---|

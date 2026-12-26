@@ -28,6 +28,9 @@ gllmolfar sections                       # вага посилань, сторі
 gllmolfar pagerank --top 20              # сторінки з найбільшою вагою
 gllmolfar topics                         # про що сайт
 gllmolfar twins                          # сторінки, які кажуть те саме
+gllmolfar topics --map                   # теми як карта
+gllmolfar embed --view site              # сторінки, далекі від теми сайту
+gllmolfar embed --view headings          # заголовки, які не кажуть, про що сторінка
 ```
 
 <img alt="gllmolfar errors: що не так, на скількох сторінках і де" src="https://raw.githubusercontent.com/Olexan-art/gllmolfar-cli/main/docs/errors.png">
@@ -55,6 +58,18 @@ gllmolfar crawl https://example.com --subdomains    # також blog.example.co
 <img alt="gllmolfar add embed --model gemma: модель завантажено, готова до роботи" src="https://raw.githubusercontent.com/Olexan-art/gllmolfar-cli/main/docs/embed-install.gif">
 
 <img alt="gllmolfar topics: модель читає 500 сторінок getlooploop.com і групує їх за темами (прискорено)" src="https://raw.githubusercontent.com/Olexan-art/gllmolfar-cli/main/docs/embed-topics.gif">
+
+З тих самих векторів виходять три картини. Кожна віддає й свої числа через `--json`.
+
+- `gllmolfar topics --map`: кожна точка — сторінка, кожен острів — тема.
+- `gllmolfar embed --view site`: наскільки кожна сторінка близька до теми сайту. Далека сторінка не завжди помилка: подивіться список і вирішіть.
+- `gllmolfar embed --view headings`: title і заголовок порівняно з текстом під ними, найгірші зверху. Перший запуск ще раз читає тексти й триває кілька хвилин, далі відповідь збережена.
+
+<img alt="gllmolfar topics --map: сторінки getlooploop.com збираються в теми" src="https://raw.githubusercontent.com/Olexan-art/gllmolfar-cli/main/docs/topics-map.gif">
+
+<img alt="gllmolfar embed --view site: сторінки getlooploop.com за відстанню від теми сайту" src="https://raw.githubusercontent.com/Olexan-art/gllmolfar-cli/main/docs/view-site.gif">
+
+<img alt="gllmolfar embed --view headings: заголовки порівняно з текстом сторінки" src="https://raw.githubusercontent.com/Olexan-art/gllmolfar-cli/main/docs/view-headings.gif">
 
 | Модель | Завантаження | Для кого |
 |---|---|---|

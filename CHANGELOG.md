@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0 (2026-12-26)
+
+- `gllmolfar embed --view site`: how close each page is to the subject of the site, and the pages far from it
+- `gllmolfar embed --view headings`: the pages whose title and heading do not say what their text says, worst first
+- `gllmolfar topics --map`: the topics as a map; every point is a page
+- While the model reads, you see the page's own vector as pixels. In a pipe, with `--json` or `NO_COLOR` there are no pictures that move
+
 ## 0.1.5 (2026-12-26)
 
 - The npm page shows the English README. The Ukrainian one is now `docs/README.uk.md`

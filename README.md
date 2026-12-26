@@ -33,6 +33,9 @@ gllmolfar sections                       # link weight, pages and speed by secti
 gllmolfar pagerank --top 20              # the pages with the most link weight
 gllmolfar topics                         # what the site is about
 gllmolfar twins                          # pages that say the same
+gllmolfar topics --map                   # the topics as a map
+gllmolfar embed --view site              # pages far from the subject of the site
+gllmolfar embed --view headings          # titles that do not say what the page says
 ```
 
 <img alt="gllmolfar errors: what is wrong, how many pages, where" src="https://raw.githubusercontent.com/Olexan-art/gllmolfar-cli/main/docs/errors.png">
@@ -50,6 +53,18 @@ gllmolfar twins                          # pages that say the same
 <img alt="gllmolfar add embed --model gemma: the model is downloaded and ready" src="https://raw.githubusercontent.com/Olexan-art/gllmolfar-cli/main/docs/embed-install.gif">
 
 <img alt="gllmolfar topics: the model reads 500 pages of getlooploop.com and groups them by topic (sped up)" src="https://raw.githubusercontent.com/Olexan-art/gllmolfar-cli/main/docs/embed-topics.gif">
+
+Three pictures come from the same vectors. Each one also gives its numbers with `--json`.
+
+- `gllmolfar topics --map`: every point is a page, every island a topic.
+- `gllmolfar embed --view site`: how close each page is to the subject of the site. A page far from it is not always a mistake; look at the list and decide.
+- `gllmolfar embed --view headings`: the title and the heading compared with the text under them, worst first. The first run reads the texts once more and takes a few minutes; after that the answer is kept.
+
+<img alt="gllmolfar topics --map: pages of getlooploop.com gather into topics" src="https://raw.githubusercontent.com/Olexan-art/gllmolfar-cli/main/docs/topics-map.gif">
+
+<img alt="gllmolfar embed --view site: pages of getlooploop.com by their distance from the subject of the site" src="https://raw.githubusercontent.com/Olexan-art/gllmolfar-cli/main/docs/view-site.gif">
+
+<img alt="gllmolfar embed --view headings: titles compared with the text of the page" src="https://raw.githubusercontent.com/Olexan-art/gllmolfar-cli/main/docs/view-headings.gif">
 
 | Model | Download | For whom |
 |---|---|---|
@@ -119,7 +134,7 @@ Each subdomain is read under its own robots.txt. Only robots.txt and sitemap fil
 
 ## How it behaves on a site
 
-It signs itself `GLLmolfar-CLI/0.1.5 (linux; user-initiated; +https://github.com/Olexan-art/gllmolfar-cli)`.
+It signs itself `GLLmolfar-CLI/0.2.0 (linux; user-initiated; +https://github.com/Olexan-art/gllmolfar-cli)`.
 
 | Rule | What it does |
 |---|---|

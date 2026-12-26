@@ -44,6 +44,8 @@ gllmolfar twins                          # pages that say the same
 
 ## Topics on your own computer
 
+<img alt="gllmolfar topics: what getlooploop.com is about, by number of pages" src="https://raw.githubusercontent.com/Olexan-art/gllmolfar-cli/main/docs/topics.png">
+
 `gllmolfar add embed` installs a small model once. It reads each page on the processor; the texts do not leave the computer. Pages that did not change since an earlier crawl are not read again. You choose the model, at the first run or later:
 
 | Model | Download | For whom |

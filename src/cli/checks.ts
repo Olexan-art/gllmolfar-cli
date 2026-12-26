@@ -1,5 +1,6 @@
 /** What is wrong with a site, page by page. One list for the screen, --json, --fail-on, the agent and the comparison. */
 import type { PageRecord } from "../crawl/record.js";
+import { endless } from "../crawl/crawl.js";
 import { bodyUnread, langTextKey } from "../crawl/rules.js";
 import { isCdnServiceUrl } from "../crawl/serviceUrl.js";
 import { urlLang } from "../crawl/locales.js";
@@ -11,7 +12,7 @@ import type { Analysis, CannibalPair } from "../topics/analyze.js";
 import type { Meta } from "./store.js";
 
 export interface Check { key: string; what: string; first: boolean; note?: string }
-export const BROKEN: Check = { key: "broken", what: "broken pages (4xx, 5xx, no answer)", first: true };
+export const BROKEN: Check = { key: "broken", what: "broken (4xx, 5xx, no answer, loops)", first: true };
 /** In the order they are shown: what to fix first, then the rest. */
 export const CHECKS: Check[] = [
   { key: "captcha", what: "a bot check instead of the page", first: true },
@@ -37,7 +38,9 @@ export const CHECKS: Check[] = [
 ];
 export const checkOf = (key: string) => (key === "broken" ? BROKEN : CHECKS.find((c) => c.key === key));
 
-export const isBroken = (p: PageRecord) => !p.challenge && (p.status === 0 || bodyUnread(p) || (p.status >= 400 && p.status !== 429));
+/** Redirects that never end in a page: a browser says ERR_TOO_MANY_REDIRECTS. Crawls saved before 0.2.2 say it in the first words too. */
+export const isLoop = (p: PageRecord) => endless(p);
+export const isBroken = (p: PageRecord) => !p.challenge && (p.status === 0 || isLoop(p) || bodyUnread(p) || (p.status >= 400 && p.status !== 429));
 const ok = (p: PageRecord) => p.status === 200 && p.isHtml && !p.challenge && !bodyUnread(p);
 const lang = (p: PageRecord) => urlLang(p.url) || (p.lang || "").slice(0, 2).toLowerCase();
 
@@ -92,7 +95,7 @@ export function findAll(all: PageRecord[], meta: Pick<Meta, "summary" | "state">
     noh1: open.filter((p) => !p.h1.length && !p.jsShell),
     slow: pages.filter((p) => p.responseMs > 1000),
     twins: pages.filter((p) => twin.has(p.url)),
-    redirects: pages.filter((p) => (p.redirectChain.length > 0 || (p.status >= 300 && p.status < 400)) && !upgrade(p)),
+    redirects: pages.filter((p) => (p.redirectChain.length > 0 || (p.status >= 300 && p.status < 400)) && !upgrade(p) && !isLoop(p)),
     insecure: good.filter((p) => p.insecureOutlinks > 0),
     closed: good.filter((p) => !p.indexable),
     nofollow: good.filter((p) => p.nofollowOutlinks > 0),
@@ -112,7 +115,7 @@ export function findAll(all: PageRecord[], meta: Pick<Meta, "summary" | "state">
 /** What a page shows under a check: the fact that put it there. */
 export function detail(key: string, p: PageRecord): string {
   switch (key) {
-    case "broken": return p.status ? `${p.status}` : "no answer";
+    case "broken": return isLoop(p) ? (p.error === "Redirect loop" ? "redirect loop" : "too many redirects") : p.status ? `${p.status}` : "no answer";
     case "captcha": return p.challenge ?? "";
     case "slow": return `${(p.responseMs / 1000).toFixed(1)} s`;
     case "sametitle": return p.title;

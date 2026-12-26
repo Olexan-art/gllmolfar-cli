@@ -459,7 +459,8 @@ async function fetchFollowing(
   // redirect from a public site to a private address is not followed (a URL from a file, or a site's open
   // redirect, must not make this computer call its own network)
   const home = hostKey(url);
-  for (let hop = 0; hop < 10; hop++) {
+  // ten redirects and the page they lead to, as Googlebot does
+  for (let hop = 0; hop <= 10; hop++) {
     let res: Response;
     if (!(await mayFetch(site, current))) return { chain, res: null, finalUrl: current, error: hop ? "Redirect to a private address" : "The name now leads to a private address" };
     // A refused host (./zone.ts) is never requested, the first hop or a redirect target
@@ -481,12 +482,14 @@ async function fetchFollowing(
       await res.body?.cancel().catch(() => undefined);
       const to = resolveUrl(loc, current);
       if (stay && siteHost(to) !== siteHost(url)) return { chain, res: null, finalUrl: to, firstAt, left: res };
+      // an address it has been at already: no visitor ever arrives, and the site is not asked again
+      if (chain.some((s) => s.url === to)) return { chain, res: null, finalUrl: to, error: "Redirect loop", firstAt };
       current = to;
       continue;
     }
     return { chain, res, finalUrl: current, firstAt };
   }
-  return { chain, res: null, finalUrl: current, error: "Redirect loop (10 hops)", firstAt };
+  return { chain, res: null, finalUrl: current, error: "Too many redirects (more than 10)", firstAt };
 }
 
 function blankRecord(url: string): PageRecord {
@@ -646,7 +649,7 @@ async function loadPage(url: string, env: PageEnv): Promise<{ rec: PageRecord; r
     if (!res) {
       rec.error = error;
       // A redirect whose destination failed still reports the redirect.
-      if (chain.length) { rec.status = chain[0].status; rec.statusText = statusText(rec.status); rec.redirectFinalStatus = 0; }
+      if (chain.length) { rec.status = chain[0].status; rec.statusText = statusText(rec.status); rec.redirectFinalStatus = 0; rec.indexabilityStatus = "Redirected"; rec.responseMs = (got.firstAt ?? Date.now()) - t0; }
       return { rec, raw, rendered: renderedHtml };
     }
     if (chain.length) {
@@ -896,10 +899,12 @@ export interface PageHooks {
   released?: (page: CrawledPage) => void;
 }
 
+/** Redirects that never arrive: the address where the crawler gave up is no page to read, only one more turn of the circle. */
+export const endless = (rec: Pick<PageRecord, "redirectChain" | "error">) => rec.redirectChain.length > 0 && /^(Redirect loop|Too many redirects)/.test(rec.error ?? "");
 /** Where a read page leads: its redirect inside the site, and the links to follow. Not shaped. */
 export function pageTargets(rec: PageRecord, cfg: CrawlConfig, isInternal: (u: string) => boolean): Pick<CrawledPage, "redirect" | "links"> {
   // A redirect to a check page is not a link to follow: the check page is not the site's.
-  const redirect = rec.redirectChain.length && !rec.challenge && isInternal(rec.finalUrl) ? rec.finalUrl : null;
+  const redirect = rec.redirectChain.length && !rec.challenge && !endless(rec) && isInternal(rec.finalUrl) ? rec.finalUrl : null;
   return { redirect, links: rec.isHtml ? followTargets(rec, cfg) : [] };
 }
 
@@ -1364,7 +1369,7 @@ export async function crawlSite(opts: CrawlOptions): Promise<{ pages: PageRecord
       const depth = rec.source === "sitemap" ? 99 : rec.depth ?? 1;
       sourceOf.set(k, rec.source);
       if (rec.isHtml && mode !== "sitemap" && depth + 1 <= maxDepth) enqueueShaped(rec.internalOutlinks, depth + 1, "link");
-      if (rec.redirectChain.length && rec.finalUrl !== rec.url) enqueueShaped([rec.finalUrl], depth + 1, "link");
+      if (rec.redirectChain.length && rec.finalUrl !== rec.url && !endless(rec)) enqueueShaped([rec.finalUrl], depth + 1, "link");
       if (!startHeaders && rec.source === "start") startHeaders = factHeaders(rec.headers);
       graph.push(rec.internalOutlinks);
       pages.push(rec);

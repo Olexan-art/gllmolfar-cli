@@ -1,5 +1,6 @@
 /** What is wrong with a site, page by page. One list for the screen, --json, --fail-on, the agent and the comparison. */
 import type { PageRecord } from "../crawl/record.js";
+import { endless } from "../crawl/crawl.js";
 import { bodyUnread, langTextKey } from "../crawl/rules.js";
 import { isCdnServiceUrl } from "../crawl/serviceUrl.js";
 import { urlLang } from "../crawl/locales.js";
@@ -38,7 +39,7 @@ export const CHECKS: Check[] = [
 export const checkOf = (key: string) => (key === "broken" ? BROKEN : CHECKS.find((c) => c.key === key));
 
 /** Redirects that never end in a page: a browser says ERR_TOO_MANY_REDIRECTS. Crawls saved before 0.2.2 say it in the first words too. */
-export const isLoop = (p: PageRecord) => p.redirectChain.length > 0 && /^(Redirect loop|Too many redirects)/.test(p.error ?? "");
+export const isLoop = (p: PageRecord) => endless(p);
 export const isBroken = (p: PageRecord) => !p.challenge && (p.status === 0 || isLoop(p) || bodyUnread(p) || (p.status >= 400 && p.status !== 429));
 const ok = (p: PageRecord) => p.status === 200 && p.isHtml && !p.challenge && !bodyUnread(p);
 const lang = (p: PageRecord) => urlLang(p.url) || (p.lang || "").slice(0, 2).toLowerCase();

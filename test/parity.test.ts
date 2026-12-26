@@ -45,6 +45,7 @@ test("redirect loops are broken pages; ten redirects that arrive are not", async
     for (const p of ["/two-1", "/self"]) assert.equal(bad[p]?.detail, "redirect loop", p);
     assert.equal(bad["/loop-1"].detail, "too many redirects"); assert.deepEqual(bad["/loop-1"].linked_from.map((u: string) => new URL(u).pathname), ["/"]);
     assert.ok(fine["/hops-1"] && !bad["/hops-1"]); assert.ok(fine["/old"]); assert.ok(!Object.keys(fine).some((p) => /loop|two|self/.test(p)), "said once, under broken");
+    assert.deepEqual(Object.keys(bad).filter((p) => /loop|two|self/.test(p)).sort(), ["/loop-1", "/self", "/two-1"], "one circle is one fault: the address the site links to");
     assert.ok(s.hits.get("/self")! <= 2, "a loop is not walked round and round");
     assert.equal((await run(["crawl", s.url, "--mode", "spider", "--quiet", "--fail-on", "broken:1"])).code, 2);
   } finally { await s.close(); }

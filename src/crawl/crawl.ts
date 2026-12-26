@@ -899,10 +899,12 @@ export interface PageHooks {
   released?: (page: CrawledPage) => void;
 }
 
+/** Redirects that never arrive: the address where the crawler gave up is no page to read, only one more turn of the circle. */
+export const endless = (rec: Pick<PageRecord, "redirectChain" | "error">) => rec.redirectChain.length > 0 && /^(Redirect loop|Too many redirects)/.test(rec.error ?? "");
 /** Where a read page leads: its redirect inside the site, and the links to follow. Not shaped. */
 export function pageTargets(rec: PageRecord, cfg: CrawlConfig, isInternal: (u: string) => boolean): Pick<CrawledPage, "redirect" | "links"> {
   // A redirect to a check page is not a link to follow: the check page is not the site's.
-  const redirect = rec.redirectChain.length && !rec.challenge && isInternal(rec.finalUrl) ? rec.finalUrl : null;
+  const redirect = rec.redirectChain.length && !rec.challenge && !endless(rec) && isInternal(rec.finalUrl) ? rec.finalUrl : null;
   return { redirect, links: rec.isHtml ? followTargets(rec, cfg) : [] };
 }
 
@@ -1367,7 +1369,7 @@ export async function crawlSite(opts: CrawlOptions): Promise<{ pages: PageRecord
       const depth = rec.source === "sitemap" ? 99 : rec.depth ?? 1;
       sourceOf.set(k, rec.source);
       if (rec.isHtml && mode !== "sitemap" && depth + 1 <= maxDepth) enqueueShaped(rec.internalOutlinks, depth + 1, "link");
-      if (rec.redirectChain.length && rec.finalUrl !== rec.url) enqueueShaped([rec.finalUrl], depth + 1, "link");
+      if (rec.redirectChain.length && rec.finalUrl !== rec.url && !endless(rec)) enqueueShaped([rec.finalUrl], depth + 1, "link");
       if (!startHeaders && rec.source === "start") startHeaders = factHeaders(rec.headers);
       graph.push(rec.internalOutlinks);
       pages.push(rec);

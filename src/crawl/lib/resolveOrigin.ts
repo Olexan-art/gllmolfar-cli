@@ -37,6 +37,8 @@ function candidates(input: string): string[] {
   } catch {
     return [];
   }
+  // a port typed by the person names one server: what answers on the usual ports of that host is another site
+  if (parsed.port) return [`${parsed.protocol}//${parsed.host}`];
   const host = parsed.hostname.replace(/^www\./i, "");
   const list = [
     `${parsed.protocol}//${parsed.host}`,

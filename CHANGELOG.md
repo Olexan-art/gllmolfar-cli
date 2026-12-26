@@ -9,6 +9,7 @@
 - A public site cannot lead the crawler into the local network by a domain name
 - Models of Ollama, LM Studio and OpenRouter get the prompts they were taught, or the text alone. Pages read by them before are read once more
 - A crawl with `--max` no longer calls pages orphans or missing from the sitemap when it had not seen the whole site
+- An address with a port that does not answer is no longer swapped for another site on the same host
 - Reports take less memory; damaged vector files are counted again; `explain` no longer loses a part of an answer
 
 ## 0.1.0 (2026-12-26)

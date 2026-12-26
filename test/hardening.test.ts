@@ -11,6 +11,7 @@ import { failOn } from "../src/cli/crawl.js";
 import { INSTALL } from "../src/cli/remote.js";
 import { readVectors, saveVectors } from "../src/cli/store.js";
 import { scopeTest } from "../src/crawl/crawl.js";
+import { resolveSiteOrigin } from "../src/crawl/lib/resolveOrigin.js";
 import { ParsePool } from "../src/crawl/parsePool.js";
 import { dns, mayFetch } from "../src/crawl/privateHost.js";
 import { VERSION } from "../src/crawl/ua.js";
@@ -115,4 +116,8 @@ test("which hosts are the site", () => {
   const on = scopeTest("https://www.example.com", true, ["example.org"]), off = scopeTest("https://example.com", false);
   for (const u of ["https://example.com/", "https://blog.example.com/", "https://www.example.org/", "https://a.example.org/"]) assert.ok(on(u), u);
   for (const u of ["https://notexample.com/", "https://example.com.evil.test/", "https://example.net/"]) assert.ok(!on(u), u); assert.ok(!off("https://blog.example.com/")); assert.ok(off("https://www.example.com/"));
+});
+test("a port that does not answer is not swapped for the usual one", async () => {
+  const real = globalThis.fetch, asked: string[] = []; globalThis.fetch = (async (u: string) => { asked.push(String(u)); if (String(u).includes(":9/")) throw new Error("refused"); return new Response("other site"); }) as typeof fetch;
+  try { assert.equal((await resolveSiteOrigin("http://127.0.0.1:9")).origin, "http://127.0.0.1:9"); assert.deepEqual(asked, ["http://127.0.0.1:9/"]); } finally { globalThis.fetch = real; }
 });

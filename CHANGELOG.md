@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.5 (2026-12-26)
+
+- The npm page shows the English README. The Ukrainian one is now `docs/README.uk.md`
+- Links in the README work on npm too, and it shows recordings of a whole crawl, the reports and the topics
+
 ## 0.1.4 (2026-12-26)
 
 - On npm: `npm i -g gllmolfar`. `gllmolfar update` and the hint for a server name this command too

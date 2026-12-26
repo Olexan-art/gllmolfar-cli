@@ -1,6 +1,6 @@
 {
   "name": "gllmolfar",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Free open-source SEO crawler for the terminal: errors, smart scan of large sites, internal PageRank, and topics and look-alike pages by embeddings computed on your own computer. No account.",
   "license": "Apache-2.0",
   "author": "Olexan-art",
@@ -11,7 +11,6 @@
   "files": [
     "dist",
     "README.md",
-    "README.uk.md",
     "AGENTS.md",
     "CHANGELOG.md",
     "LICENSE",

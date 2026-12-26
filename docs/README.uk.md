@@ -4,7 +4,7 @@
 
 **Безкоштовний SEO-краулер з відкритим кодом для консолі.** Читає сайт, каже, що на ньому не так, показує, як розходиться вага посилань, і групує сторінки за змістом невеликою моделлю на вашому комп’ютері. Без реєстрації і без ключів.
 
-[English](README.md) · Українська
+[English](https://github.com/Olexan-art/gllmolfar-cli/blob/main/README.md) · Українська
 
 ```sh
 npm i -g gllmolfar
@@ -13,7 +13,7 @@ gllmolfar
 
 Перший запуск питає, що вам потрібно, і встановлює лише це.
 
-<img alt="Скан getlooploop.com: кожен піксель це сторінка, кожен блок колонок це розділ" src="https://raw.githubusercontent.com/Olexan-art/gllmolfar-cli/main/docs/crawl.gif">
+<img alt="Скан 500 сторінок getlooploop.com від початку до кінця: кожен піксель це сторінка, кожен блок колонок це розділ" src="https://raw.githubusercontent.com/Olexan-art/gllmolfar-cli/main/docs/crawl.gif">
 
 Працює всюди, де є консоль і Node.js 22.15 або новіший: Linux, Windows, macOS, сервер без екрана.
 
@@ -32,9 +32,7 @@ gllmolfar twins                          # сторінки, які кажуть
 
 <img alt="gllmolfar errors: що не так, на скількох сторінках і де" src="https://raw.githubusercontent.com/Olexan-art/gllmolfar-cli/main/docs/errors.png">
 
-<img alt="gllmolfar sections: вага посилань, сторінки й швидкість за розділами" src="https://raw.githubusercontent.com/Olexan-art/gllmolfar-cli/main/docs/sections.png">
-
-<img alt="gllmolfar pagerank: сторінки з найбільшою вагою посилань" src="https://raw.githubusercontent.com/Olexan-art/gllmolfar-cli/main/docs/pagerank.png">
+<img alt="gllmolfar sections і gllmolfar pagerank: вага посилань, сторінки й швидкість за розділами, потім сторінки з найбільшою вагою" src="https://raw.githubusercontent.com/Olexan-art/gllmolfar-cli/main/docs/reports.gif">
 
 ## Великі сайти: розумний скан
 
@@ -52,9 +50,11 @@ gllmolfar crawl https://example.com --subdomains    # також blog.example.co
 
 ## Теми на вашому комп’ютері
 
-<img alt="gllmolfar topics: про що getlooploop.com, за кількістю сторінок" src="https://raw.githubusercontent.com/Olexan-art/gllmolfar-cli/main/docs/topics.png">
+`gllmolfar add embed` один раз встановлює невелику модель. Вона читає сторінки на процесорі, тексти нікуди не йдуть. Сторінки, які не змінились від минулого скану, вдруге не читаються. Модель обираєте ви, під час першого запуску або пізніше.
 
-`gllmolfar add embed` один раз встановлює невелику модель. Вона читає сторінки на процесорі, тексти нікуди не йдуть. Сторінки, які не змінились від минулого скану, вдруге не читаються. Модель обираєте ви, під час першого запуску або пізніше:
+<img alt="gllmolfar add embed --model gemma: модель завантажено, готова до роботи" src="https://raw.githubusercontent.com/Olexan-art/gllmolfar-cli/main/docs/embed-install.gif">
+
+<img alt="gllmolfar topics: модель читає 500 сторінок getlooploop.com і групує їх за темами (прискорено)" src="https://raw.githubusercontent.com/Olexan-art/gllmolfar-cli/main/docs/embed-topics.gif">
 
 | Модель | Завантаження | Для кого |
 |---|---|---|
@@ -101,6 +101,6 @@ gllmolfar connect --on me@my-server                     # ваш агент ту
 
 `--fail-on` приймає назви перевірок, за потреби з межею: `broken,slow:5%,thin:20`. `--detach` лишає скан працювати у фоні, `gllmolfar status` його показує.
 
-Коди завершення: `0` усе гаразд, `2` знайдено те, про що просив `--fail-on`, `1` скан не вдався, `130` зупинено. Решта подробиць в [англійському README](README.md).
+Коди завершення: `0` усе гаразд, `2` знайдено те, про що просив `--fail-on`, `1` скан не вдався, `130` зупинено. Решта подробиць в [англійському README](https://github.com/Olexan-art/gllmolfar-cli/blob/main/README.md).
 
 Apache-2.0. Знайшли помилку? [Напишіть нам](https://github.com/Olexan-art/gllmolfar-cli/issues).

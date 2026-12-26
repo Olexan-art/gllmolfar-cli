@@ -5,10 +5,11 @@
 **A free, open-source SEO crawler for the terminal.** It reads a website, says what is wrong with it, shows how link weight flows, and groups the pages by what they say with a small model on your own computer. No account, no key.
 
 [![ci](https://github.com/Olexan-art/gllmolfar-cli/actions/workflows/ci.yml/badge.svg)](https://github.com/Olexan-art/gllmolfar-cli/actions/workflows/ci.yml)
-[![license](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
-[![node](https://img.shields.io/badge/node-%E2%89%A5%2022.15-blue)](package.json)
+[![npm](https://img.shields.io/npm/v/gllmolfar)](https://www.npmjs.com/package/gllmolfar)
+[![license](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/Olexan-art/gllmolfar-cli/blob/main/LICENSE)
+[![node](https://img.shields.io/badge/node-%E2%89%A5%2022.15-blue)](https://github.com/Olexan-art/gllmolfar-cli/blob/main/package.json)
 
-English · [Українська](README.uk.md)
+English · [Українська](https://github.com/Olexan-art/gllmolfar-cli/blob/main/docs/README.uk.md)
 
 ```sh
 npm i -g gllmolfar
@@ -17,7 +18,7 @@ gllmolfar
 
 The first run asks what you need and installs only that.
 
-<img alt="A crawl of getlooploop.com: every pixel is a page, every block of columns is a section" src="https://raw.githubusercontent.com/Olexan-art/gllmolfar-cli/main/docs/crawl.gif">
+<img alt="A crawl of 500 pages of getlooploop.com from start to finish: every pixel is a page, every block of columns is a section" src="https://raw.githubusercontent.com/Olexan-art/gllmolfar-cli/main/docs/crawl.gif">
 
 It runs wherever there is a console and Node.js 22.15 or newer: Linux, Windows, macOS, a server without a screen.
 
@@ -36,9 +37,7 @@ gllmolfar twins                          # pages that say the same
 
 <img alt="gllmolfar errors: what is wrong, how many pages, where" src="https://raw.githubusercontent.com/Olexan-art/gllmolfar-cli/main/docs/errors.png">
 
-<img alt="gllmolfar sections: link weight, pages and speed by section" src="https://raw.githubusercontent.com/Olexan-art/gllmolfar-cli/main/docs/sections.png">
-
-<img alt="gllmolfar pagerank: the pages with the most link weight" src="https://raw.githubusercontent.com/Olexan-art/gllmolfar-cli/main/docs/pagerank.png">
+<img alt="gllmolfar sections and gllmolfar pagerank: link weight, pages and speed by section, then the pages with the most link weight" src="https://raw.githubusercontent.com/Olexan-art/gllmolfar-cli/main/docs/reports.gif">
 
 ## Large sites: the smart scan
 
@@ -46,9 +45,11 @@ gllmolfar twins                          # pages that say the same
 
 ## Topics on your own computer
 
-<img alt="gllmolfar topics: what getlooploop.com is about, by number of pages" src="https://raw.githubusercontent.com/Olexan-art/gllmolfar-cli/main/docs/topics.png">
+`gllmolfar add embed` installs a small model once. It reads each page on the processor; the texts do not leave the computer. Pages that did not change since an earlier crawl are not read again. You choose the model, at the first run or later.
 
-`gllmolfar add embed` installs a small model once. It reads each page on the processor; the texts do not leave the computer. Pages that did not change since an earlier crawl are not read again. You choose the model, at the first run or later:
+<img alt="gllmolfar add embed --model gemma: the model is downloaded and ready" src="https://raw.githubusercontent.com/Olexan-art/gllmolfar-cli/main/docs/embed-install.gif">
+
+<img alt="gllmolfar topics: the model reads 500 pages of getlooploop.com and groups them by topic (sped up)" src="https://raw.githubusercontent.com/Olexan-art/gllmolfar-cli/main/docs/embed-topics.gif">
 
 | Model | Download | For whom |
 |---|---|---|
@@ -118,7 +119,7 @@ Each subdomain is read under its own robots.txt. Only robots.txt and sitemap fil
 
 ## How it behaves on a site
 
-It signs itself `GLLmolfar-CLI/0.1.4 (linux; user-initiated; +https://github.com/Olexan-art/gllmolfar-cli)`.
+It signs itself `GLLmolfar-CLI/0.1.5 (linux; user-initiated; +https://github.com/Olexan-art/gllmolfar-cli)`.
 
 | Rule | What it does |
 |---|---|

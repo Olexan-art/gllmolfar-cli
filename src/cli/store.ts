@@ -35,7 +35,7 @@ export function config(): Config | null {
 export function saveConfig(c: Config) { dir(home()); writeSafe(at("config.json"), JSON.stringify(c, null, 2), 0o600); try { chmodSync(at("config.json"), 0o600); } catch { /* Windows */ } }
 
 /** What a crawl was asked for. The same request goes on with an interrupted crawl. */
-export interface Asked { url: string; mode: string; smart: boolean; max: number; include: string[]; exclude: string[]; depth: number; subdomains?: boolean; also?: string[] }
+export interface Asked { url: string; mode: string; smart: boolean; max: number; include: string[]; exclude: string[]; depth: number; subdomains?: boolean; }
 export interface Meta {
   id: number; site: string; asked: Asked; startedAt: string; finishedAt?: string;
   state: "running" | "stopped" | "done";
@@ -137,8 +137,7 @@ export function pickCrawl(o: { id?: string; site?: string }): Meta {
   const all = metas();
   if (o.id !== undefined) { const m = all.find((x) => x.id === Number(o.id)); if (!m) throw new Say(`There is no saved crawl ${o.id}.`, "gllmolfar crawls"); return m; }
   const site = o.site?.replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "").toLowerCase();
-  const typed = (m: Meta) => { try { return new URL(m.asked.url).host.replace(/^www\./, "").toLowerCase(); } catch { return ""; } };
-  const fit = all.filter((m) => m.pages > 0 && (!site || m.site === site || typed(m) === site));
+  const fit = all.filter((m) => m.pages > 0 && (!site || m.site === site));
   const m = fit.find((x) => x.state === "done") ?? fit.find((x) => x.state === "stopped") ?? fit[0];
   if (!m) throw new Say(site ? `There is no saved crawl of ${site}.` : "There is no saved crawl yet.", `gllmolfar crawl https://${site ?? "your-site.com"}`);
   return m;

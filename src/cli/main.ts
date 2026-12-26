@@ -17,7 +17,6 @@ const HELP = (): string => {
       --include RE   only these addresses   ${dim("(--exclude RE: not these)")}
       --depth N      not deeper than N clicks
       --subdomains   blog.example.com and the like too
-      --also DOMAIN  another domain of the same site
       --slow         one page at a time
       --fresh        start over instead of going on with a stopped crawl
       --detach       in the background   ${dim("(gllmolfar status shows it)")}

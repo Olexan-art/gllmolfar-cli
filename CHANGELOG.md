@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.2 (2026-12-26)
+
+- A crawl never leaves the site you name. A redirect to another domain is noted and its target page is not requested; a site that only leads elsewhere ends the crawl with a sentence that says where
+- `--also` is removed. `--subdomains` stays, and a redirect to a subdomain now obeys that subdomain's robots.txt
+
 ## 0.1.1 (2026-12-26)
 
 - `--subdomains` and `--also DOMAIN`: read subdomains and other domains of the site, each under its own robots.txt. Redirects to other domains are named at the end; a site that moved is read at its new address

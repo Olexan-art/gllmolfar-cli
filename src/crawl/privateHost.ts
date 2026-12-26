@@ -109,9 +109,9 @@ export class PrivateRedirectError extends Error {
 /** Fetch() that follows redirects itself and checks every hop. "follow", which no check could see. */
 export async function guardedFetch(
   url: string,
-  init: RequestInit & { trustFrom?: string; maxHops?: number } = {}
-): Promise<{ res: Response; finalUrl: string }> {
-  const { trustFrom = url, maxHops = 10, ...rest } = init;
+  init: RequestInit & { trustFrom?: string; maxHops?: number; stay?: (url: string) => boolean } = {}
+): Promise<{ res: Response; finalUrl: string; left?: string }> {
+  const { trustFrom = url, maxHops = 10, stay, ...rest } = init;
   let current = url;
   for (let hop = 0; hop <= maxHops; hop++) {
     if (!(await mayFetch(trustFrom, current))) throw new PrivateRedirectError(current);
@@ -121,7 +121,10 @@ export async function guardedFetch(
     const loc = res.headers.get("location");
     if (res.status >= 300 && res.status < 400 && loc) {
       await res.body?.cancel().catch(() => undefined);
-      current = new URL(loc, current).href;
+      const to = new URL(loc, current).href;
+      // a target the caller does not want is named, not requested
+      if (stay && !stay(to)) return { res, finalUrl: current, left: to };
+      current = to;
       continue;
     }
     return { res, finalUrl: current };

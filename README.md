@@ -11,7 +11,7 @@
 English · [Українська](README.uk.md)
 
 ```sh
-npm i -g https://github.com/Olexan-art/gllmolfar-cli/releases/download/v0.1.1/gllmolfar-0.1.1.tgz
+npm i -g https://github.com/Olexan-art/gllmolfar-cli/releases/download/v0.1.2/gllmolfar-0.1.2.tgz
 gllmolfar
 ```
 
@@ -97,7 +97,7 @@ It is plain SSH: no port to open, no account, no new password. GLLmolfar must be
 0 3 * * 0  gllmolfar crawl https://example.com --quiet --out /var/seo/pages.csv
 ```
 ```yaml
-- run: npx -y https://github.com/Olexan-art/gllmolfar-cli/releases/download/v0.1.1/gllmolfar-0.1.1.tgz crawl $PREVIEW_URL --max 300 --fail-on 4xx,5xx
+- run: npx -y https://github.com/Olexan-art/gllmolfar-cli/releases/download/v0.1.2/gllmolfar-0.1.2.tgz crawl $PREVIEW_URL --max 300 --fail-on 4xx,5xx
 ```
 
 `--fail-on` takes the names of checks, with a limit when you need one: `broken,slow:5%,thin:20` means any broken page, more than 5% slow ones, more than 20 thin ones. A check that the crawl could not make (pages without links after a crawl with `--max`) does not pass: the code is `1`.
@@ -106,20 +106,19 @@ It is plain SSH: no port to open, no account, no new password. GLLmolfar must be
 
 Every command takes `--json`. Exit codes: `0` all is well, `2` found what `--fail-on` asked about, `1` the crawl failed, `130` stopped.
 
-## Several domains
+## One site, and its subdomains if you ask
 
-A crawl stays on the site you name. When pages redirect to another domain, or link to subdomains, the end of the crawl names them. If the site itself has moved, the crawl goes on at the new address and says so.
+A crawl reads the site you name and nothing else. A site cannot send it to another domain: such a redirect is noted, with its target, and the target page is not requested. If the site you named only leads elsewhere, the crawl stops and says where.
 
 ```sh
-gllmolfar crawl https://example.com --subdomains          # blog.example.com and the others too
-gllmolfar crawl https://example.com --also example.org    # another domain of the same site; can be repeated
+gllmolfar crawl https://example.com --subdomains    # blog.example.com and the others too
 ```
 
-Each host is read under its own robots.txt.
+Each subdomain is read under its own robots.txt. Only robots.txt and sitemap files may be fetched from another host, when the site keeps them there; pages of other domains listed in them are not read.
 
 ## How it behaves on a site
 
-It signs itself `GLLmolfar-CLI/0.1.1 (linux; user-initiated; +https://github.com/Olexan-art/gllmolfar-cli)`.
+It signs itself `GLLmolfar-CLI/0.1.2 (linux; user-initiated; +https://github.com/Olexan-art/gllmolfar-cli)`.
 
 | Rule | What it does |
 |---|---|

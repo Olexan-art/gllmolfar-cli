@@ -1,5 +1,5 @@
 /** `gllmolfar crawl`: asks how to read a large site, reads it, saves it, and goes on with an interrupted crawl. */
-import { CrawlControl, crawlSite, readRobotsNow, readSitemapsNow } from "../crawl/crawl.js";
+import { CrawlControl, crawlSite, readRobotsNow, readSitemapsNow, scopeTest } from "../crawl/crawl.js";
 import { resolveSiteOrigin } from "../crawl/lib/resolveOrigin.js";
 import { CRAWLER_UA_TOKEN, VERSION } from "../crawl/ua.js";
 import { isRefusedUrl, REFUSED_TEXT } from "../crawl/zone.js";
@@ -26,7 +26,7 @@ export function address(raw: string | undefined): string {
   return u.href;
 }
 export const siteOf = (url: string) => new URL(url).host.replace(/^www\./, "").toLowerCase();
-const sameAsk = (a: Asked, b: Asked) => a.url === b.url && a.mode === b.mode && a.smart === b.smart && a.include.join("\n") === b.include.join("\n") && a.exclude.join("\n") === b.exclude.join("\n") && a.depth === b.depth && !a.subdomains === !b.subdomains && (a.also ?? []).join() === (b.also ?? []).join();
+const sameAsk = (a: Asked, b: Asked) => a.url === b.url && a.mode === b.mode && a.smart === b.smart && a.include.join("\n") === b.include.join("\n") && a.exclude.join("\n") === b.exclude.join("\n") && a.depth === b.depth && !a.subdomains === !b.subdomains;
 
 /** A condition of --fail-on: more pages than this, or a larger share of the pages read. */
 export interface Limit { key: string; over: number; share: boolean }
@@ -54,14 +54,13 @@ export function failures(limits: Limit[], m: Meta): { hits: Array<{ key: string;
 export async function crawl(a: Args): Promise<number> {
   const url = address(a.rest[0]), quiet = a.quiet || a.json, tty = !!process.stdout.isTTY && !quiet, say = (s = "") => { if (!quiet) process.stdout.write(s + "\n"); };
   const fail = failOn(a.failOn ?? "");
-  const asked: Asked = { url, mode: a.mode ?? "both", smart: !!a.smart, max: a.max ?? (a.smart ? SMART : 0), include: a.include, exclude: a.exclude, depth: a.depth ?? 0, ...(a.subdomains ? { subdomains: true } : {}), ...(a.also.length ? { also: [...new Set(a.also.flatMap((x) => x.split(",")).filter(Boolean).map((x) => new URL(address(x.trim())).hostname.replace(/^www[.]/, "").toLowerCase()))].sort() } : {}) };
+  const asked: Asked = { url, mode: a.mode ?? "both", smart: !!a.smart, max: a.max ?? (a.smart ? SMART : 0), include: a.include, exclude: a.exclude, depth: a.depth ?? 0, ...(a.subdomains ? { subdomains: true } : {}) };
   if (!/^(both|spider|sitemap)$/.test(asked.mode)) throw new Say(`--mode is both, spider or sitemap, not "${asked.mode}".`);
   if (a.out && !/\.(csv|json|jsonl)$/i.test(a.out)) throw new Say(`--out needs a name ending in .csv, .json or .jsonl, not ${a.out}`);
   for (const r of [...asked.include, ...asked.exclude]) try { new RegExp(r); } catch { throw new Say(`"${r}" is not a regular expression.`); }
 
-  // a site that sends its visitors to another domain is saved under that one, and is known by both
-  const mine = (m: Meta) => m.site === siteOf(url) || siteOf(m.asked.url) === siteOf(url), all = metas();
-  const busy = runs().find((r) => r.site === siteOf(url) || all.some((m) => m.id === r.id && mine(m)));
+  const mine = (m: Meta) => m.site === siteOf(url), all = metas();
+  const busy = runs().find((r) => r.site === siteOf(url));
   if (busy) throw new Say(`${busy.site} is being crawled already: ${num(busy.pages)} pages.`, "gllmolfar status");
   // the same command goes on with a crawl that was stopped
   const open = a.fresh ? undefined : all.find(mine);
@@ -86,14 +85,14 @@ export async function crawl(a: Args): Promise<number> {
   const spentBefore = meta.spent, writer = new Writer(meta, !from);
   const pic = new Picture({ smart: asked.smart, max: asked.max || Infinity, spentBefore }), control = new CrawlControl(), stop = new AbortController(), live = new Live(), pool = new ParsePool();
   const run: Run = { pid: process.pid, id: meta.id, site: meta.site, state: "crawling", pages: 0, total: 0, left: null, at: Date.now() };
-  let main = siteHost(from?.summary?.origin ?? url) ?? ""; speakOf(main);
-  // where the pages lead outside this crawl: redirects to other domains, links to subdomains
-  const away = new Map<string, number>(), subs = new Set<string>(), host = (u: string) => siteHost(u) ?? "";
+  const main = siteHost(url) ?? "", inside = scopeTest(url, !!asked.subdomains); speakOf(main);
+  // subdomains the pages link to, named at the end when they are not part of the crawl
+  const subs = new Set<string>(), host = (u: string) => siteHost(u) ?? "";
   for (const p of before) pic.page(hostSection(p.url, main), p, isBroken(p));
   pic.resumedFrom = before.length; pic.last = null;
   if (from) say(`  Going on with crawl ${meta.id}: ${plural(before.length, "page")} read before.\n`);
 
-  let stopped = false, fatal: string | null = null, tickAt = 0, lineAt = Date.now(), waitAt = 0;
+  let stopped = false, fatal: string | null = null, go = "", tickAt = 0, lineAt = Date.now(), waitAt = 0;
   const halt = () => { if (stopped) { live.end(); process.exit(130); } stopped = true; pic.note = "Stopping, saving what was read…"; stop.abort(); };
   process.on("SIGINT", halt); process.on("SIGTERM", halt); if (process.platform !== "win32") process.on("SIGHUP", halt);
   let cleared = !tty;
@@ -109,7 +108,6 @@ export async function crawl(a: Args): Promise<number> {
   const timer = setInterval(tick, tty ? 100 : 500);
 
   const note = (p: PageRecord) => {
-    if (p.redirectChain.length && !p.challenge) { const h = host(p.finalUrl); if (h && h !== main && !asked.also?.includes(h) && !(asked.subdomains && h.endsWith("." + main))) away.set(h, (away.get(h) ?? 0) + 1); }
     if (!asked.subdomains && subs.size < 100) for (const u of p.externalOutlinks) { const h = host(u); if (h.endsWith("." + main)) subs.add(h); }
   };
   let result: Awaited<ReturnType<typeof crawlSite>> | null = null;
@@ -117,18 +115,21 @@ export async function crawl(a: Args): Promise<number> {
     result = await crawlSite({
       startUrl: url, mode: asked.mode as "both", maxPages: asked.max || undefined, order: asked.smart ? "smart" : "bfs", resume: before,
       concurrency: a.slow ? 1 : 4, maxRps: a.slow ? 1 : PACE, respectRobots: true, robotsToken: undefined,
-      config: { include: asked.include, exclude: asked.exclude, ...(asked.depth ? { maxDepth: asked.depth } : {}), ...(asked.subdomains ? { subdomains: true } : {}), ...(asked.also ? { hosts: asked.also } : {}) }, control, signal: stop.signal, parse: pool.parse,
+      config: { include: asked.include, exclude: asked.exclude, ...(asked.depth ? { maxDepth: asked.depth } : {}), ...(asked.subdomains ? { subdomains: true } : {}) }, control, signal: stop.signal, parse: pool.parse,
       onEvent: (e) => {
-        if (e.type === "moved") {
-          main = host(e.origin); speakOf(main); if (main !== host(url)) { meta.site = run.site = siteOf(e.origin); if (tty) live.end(); say(`  ${siteOf(url)} sends its visitors to ${yellow(meta.site)}. Reading ${meta.site}.\n`); }
-        }
-        else if (e.type === "page") { note(e.page); if (!e.retry) pic.page(hostSection(e.page.url, main), e.page, isBroken(e.page)); else if (!isBroken(e.page)) pic.answered(e.page.url); writer.add(e.page); }
+        if (e.type === "page") { note(e.page); if (!e.retry) pic.page(hostSection(e.page.url, main), e.page, isBroken(e.page)); else if (!isBroken(e.page)) pic.answered(e.page.url); writer.add(e.page); }
         else if (e.type === "sample") pic.sample(e.sample, e.picks);
         else if (e.type === "stage" && !stopped) pic.note = e.stage === "retry" ? "Asking the pages that gave no answer once more" : e.stage === "sitemaps" ? "Pages are read. Finishing the sitemap" : "Checking other languages";
         else if (e.type === "throttle") { const t = e as { pausedUntil?: number }; if (t.pausedUntil && t.pausedUntil > Date.now()) pic.note = ""; }
         else if (e.type === "robots" && e.robots.closed) fatal = `robots.txt closes this site to ${CRAWLER_UA_TOKEN}: ${e.robots.closed.rule}. Nothing was read.`;
       },
     });
+    // the site only sends its visitors elsewhere: say where, and let the person decide
+    const all = result.pages;
+    if (!stopped && all.length && all.every((p) => p.redirectChain.length && !p.challenge && !inside(p.finalUrl))) {
+      const to = new URL(all.find((p) => p.source === "start")?.finalUrl ?? all[0]!.finalUrl);
+      fatal = `${siteOf(url)} sends its visitors to ${siteOf(to.href)}. A crawl does not leave the site you named, so nothing was read.`; go = `gllmolfar crawl ${to.origin}`; meta.pages = 0;
+    }
   } catch (e) { fatal = e instanceof Error ? e.message : String(e); }
   finally { clearInterval(timer); await pool.close(); process.off("SIGINT", halt); process.off("SIGTERM", halt); process.off("SIGHUP", halt); }
 
@@ -137,7 +138,7 @@ export async function crawl(a: Args): Promise<number> {
   if (!result || fatal || !result.pages.length) {
     writer.flush(); meta.state = "stopped"; writer.saveMeta(); endRun(meta.id); live.end();
     if (!meta.pages) { const { removeCrawl } = await import("./store.js"); removeCrawl(meta.id); }
-    throw new Say(fatal ?? (stopped ? "Stopped before the first page was read." : `${url} gave no pages to read.`));
+    throw new Say(fatal ?? (stopped ? "Stopped before the first page was read." : `${url} gave no pages to read.`), go || undefined);
   }
   const { pages, summary } = result, start = pages.find((p) => p.source === "start");
   meta.pages = pages.length; meta.broken = pages.filter(isBroken).length; meta.summary = { ...summary, ...(summary.sitemapTree ? { sitemapTree: summary.sitemapTree.slice(0, 200) } : {}) };
@@ -147,7 +148,7 @@ export async function crawl(a: Args): Promise<number> {
 
   if (a.out) save(a.out, readPages(meta.id).map(pageRow));
   const { hits, skipped } = failures(fail, meta), sec = sectioner(pages);
-  if (a.json) process.stdout.write(JSON.stringify({ crawl: meta.id, site: meta.site, state: meta.state, pages: meta.pages, broken: meta.broken, seconds: meta.spent, left_in_queue: summary.leftInQueue, sitemap_urls: summary.sitemapUrls, blocked_by_robots: summary.blockedByRobots, redirects_to_domains: Object.fromEntries(away), subdomains_not_read: [...subs], failed_on: hits, not_checked: skipped }) + "\n");
+  if (a.json) process.stdout.write(JSON.stringify({ crawl: meta.id, site: meta.site, state: meta.state, pages: meta.pages, broken: meta.broken, seconds: meta.spent, left_in_queue: summary.leftInQueue, sitemap_urls: summary.sitemapUrls, blocked_by_robots: summary.blockedByRobots, subdomains_not_read: [...subs], failed_on: hits, not_checked: skipped }) + "\n");
   if (!quiet) {
     const took = span(meta.spent);
     say(stopped ? `\n  ${yellow("Stopped")} at ${plural(meta.pages, "page")}. The same command goes on from here.` : `\n  ${green("Done")} in ${took}. ${plural(meta.pages, "page")} read${summary.sitemapUrls ? dim(`, ${num(summary.sitemapUrls)} URLs in the sitemap`) : ""}`);
@@ -164,8 +165,6 @@ export async function crawl(a: Args): Promise<number> {
       const worst = [...by].filter(([, v]) => v[0] >= 20 && v[1]).sort((x, y) => y[1][1] / y[1][0] - x[1][1] / x[1][0])[0];
       say(`  ${meta.broken ? red(num(meta.broken)) : green("0")} broken ${meta.broken === 1 ? "page" : "pages"} · ${slow.length ? yellow(num(slow.length)) : green("0")} slower than 1 s${worst ? ` · slowest section ${yellow(worst[0])}` : ""}`);
     }
-    const far = [...away].sort((x, y) => y[1] - x[1]);
-    if (far.length) say(`  ${dim("Redirects to other domains:")} ${far.slice(0, 3).map(([h, n]) => `${h} (${plural(n, "page")})`).join(", ")}${far.length > 3 ? ` and ${far.length - 3} more` : ""}. ${dim(`To read it too: --also ${far[0]![0]}`)}`);
     if (subs.size) say(`  ${dim("Links to subdomains, not read:")} ${[...subs].slice(0, 3).join(", ")}${subs.size > 3 ? ` and ${subs.size >= 100 ? "many" : subs.size - 3} more` : ""}. ${dim("To read them too: --subdomains")}`);
     const s = stopped ? null : scope(meta); if (s && !asked.smart) say(dim(`  ${s}`));
     if (a.out) say(`  ${green("Saved")} to ${a.out}`);

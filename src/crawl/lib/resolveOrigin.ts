@@ -1,4 +1,5 @@
 import { CRAWLER_UA } from "../ua.js";
+import { siteHost } from "./sameSite.js";
 import { guardedFetch, readCapped } from "../privateHost.js";
 /**
  * Where a site actually lives: apex or www, http or https. So the crawl reported no robots.txt, no declared
@@ -54,12 +55,15 @@ function candidates(input: string): string[] {
 
 async function probe(origin: string, timeoutMs: number): Promise<string | null> {
   try {
-    const { res: response, finalUrl } = await guardedFetch(`${origin}/`, {
+    const home = siteHost(origin);
+    const { res: response, finalUrl, left } = await guardedFetch(`${origin}/`, {
       headers: { "User-Agent": CRAWLER_UA },
       signal: AbortSignal.timeout(timeoutMs),
+      stay: (u) => siteHost(u) === home,
     });
-    if (!response.ok) return null;
-    // The origin it *landed* on, not the one we asked for — following the redirect is the entire point.
+    if (!response.ok && !left) return null;
+    // The spelling it *landed* on (www, https). A home page that leads to another domain changes nothing: the
+    // person named this one, and the other is not requested.
     return originOf(finalUrl) || origin;
   } catch {
     return null;

@@ -43,8 +43,6 @@ export interface CrawlConfig {
   query?: "keep" | "strip" | "skip";
   /** Treat subdomains of the start host (blog.example.com) as part of the site. */
   subdomains?: boolean;
-  /** Other domains that belong to the site (example.org), www aside. Each is read under its own robots.txt. */
-  hosts?: string[];
   /** Follow internal links marked rel="nofollow". */
   followNofollow?: boolean;
   /** Extra request headers, e.g. Accept-Language or a Cookie; also Authorization for basic auth. */
@@ -222,7 +220,6 @@ export interface ExternalCheck { url: string; status: number; statusText: string
 export type CrawlEvent =
   | { type: "info"; message: string }
   /** The start address is served from another origin, and that one is crawled. */
-  | { type: "moved"; requested: string; origin: string }
   /** Retry: a page that got no answer, asked again at the end of the crawl; it replaces its earlier record. */
   | { type: "page"; page: PageRecord; crawled: number; queued: number; limit: number; retry?: boolean }
   | { type: "sitemap"; filesScanned: number; urlsFound: number }
@@ -450,8 +447,10 @@ async function fetchFollowing(
   extraHeaders: Record<string, string> = {},
   method: "GET" | "HEAD" = "GET",
   /** The site this request belongs to: only one of the local network may lead into it. */
-  site: string = url
-): Promise<{ chain: RedirectStep[]; res: Response | null; finalUrl: string; error?: string; firstAt?: number }> {
+  site: string = url,
+  /** Pages: a redirect to another host is noted and not requested. `left` is the answer that pointed there. */
+  stay = false
+): Promise<{ chain: RedirectStep[]; res: Response | null; finalUrl: string; error?: string; firstAt?: number; left?: Response }> {
   const chain: RedirectStep[] = [];
   let current = url;
   // When the URL's own answer (the first hop) arrived, so a redirect is timed by its own answer, not the chain
@@ -481,7 +480,9 @@ async function fetchFollowing(
     if (res.status >= 300 && res.status < 400 && loc) {
       chain.push({ url: current, status: res.status, type: String(res.status) });
       await res.body?.cancel().catch(() => undefined);
-      current = resolveUrl(loc, current);
+      const to = resolveUrl(loc, current);
+      if (stay && siteHost(to) !== siteHost(url)) return { chain, res: null, finalUrl: to, firstAt, left: res };
+      current = to;
       continue;
     }
     return { chain, res, finalUrl: current, firstAt };
@@ -567,12 +568,12 @@ export function redactRecordCookies<T extends { headers?: Record<string, string>
 }
 
 /** Hosts that count as the site: the start host without www, plus its subdomains when asked. */
-export function scopeTest(origin: string, subdomains: boolean, hosts: string[] = []): (url: string) => boolean {
-  const bases = [siteHost(origin) ?? "", ...hosts];
+export function scopeTest(origin: string, subdomains: boolean): (url: string) => boolean {
+  const base = siteHost(origin) ?? "";
   return (u: string) => {
     const h = siteHost(u);
     if (h === null) return false;
-    return bases.some((base) => h === base || (subdomains && h.endsWith("." + base)));
+    return h === base || (subdomains && h.endsWith("." + base));
   };
 }
 
@@ -582,21 +583,20 @@ export function scopeTest(origin: string, subdomains: boolean, hosts: string[] =
  */
 export interface ParseJob {
   url: string; finalUrl: string; status: number; contentType: string; html: string;
-  headers: Array<[string, string]>; siteOrigin: string; subdomains: boolean; hosts?: string[];
+  headers: Array<[string, string]>; siteOrigin: string; subdomains: boolean;
   /** CrawlConfig.skipLinkSelector, passed to the reading so it can mark the links inside. */
   skipSelector?: string;
 }
 export type Parsed = ReturnType<typeof parsePage>;
 /** Reads a page from a job: what a parse thread runs, and the same reading the crawl does in-process. */
 export function parseJob(j: ParseJob): Parsed {
-  return parsePage({ url: j.url, finalUrl: j.finalUrl, status: j.status, contentType: j.contentType, html: j.html, headers: new Headers(j.headers), siteOrigin: j.siteOrigin, isInternal: scopeTest(j.siteOrigin, j.subdomains, j.hosts), skipSelector: j.skipSelector });
+  return parsePage({ url: j.url, finalUrl: j.finalUrl, status: j.status, contentType: j.contentType, html: j.html, headers: new Headers(j.headers), siteOrigin: j.siteOrigin, isInternal: scopeTest(j.siteOrigin, j.subdomains), skipSelector: j.skipSelector });
 }
 
 export interface PageEnv {
   origin: string;
   isInternal: (u: string) => boolean;
   subdomains: boolean;
-  hosts?: string[];
   skipSelector?: string;
   parse?: (job: ParseJob) => Promise<Parsed>;
   timeoutMs: number;
@@ -624,17 +624,26 @@ async function loadPage(url: string, env: PageEnv): Promise<{ rec: PageRecord; r
     // The cookies a passed check left go with the site's own Cookie header, if the settings have one.
     const jar = env.cookiesFor ? await env.cookiesFor(url).catch(() => "") : "";
     const headers = jar ? { ...env.extraHeaders, Cookie: [env.extraHeaders.Cookie ?? env.extraHeaders.cookie, jar].filter(Boolean).join("; ") } : env.extraHeaders;
-    let got = await fetchFollowing(url, env.timeoutMs, env.signal, env.userAgent, headers, "GET", env.origin);
+    let got = await fetchFollowing(url, env.timeoutMs, env.signal, env.userAgent, headers, "GET", env.origin, true);
     // One more try, with twice the time, for a page that did not answer at all.
     if (!got.res && !got.chain.length && !env.signal?.aborted) {
       await sleep(2000);
       t0 = Date.now();
-      if (!env.signal?.aborted) got = await fetchFollowing(url, env.timeoutMs * 2, env.signal, env.userAgent, headers, "GET", env.origin);
+      if (!env.signal?.aborted) got = await fetchFollowing(url, env.timeoutMs * 2, env.signal, env.userAgent, headers, "GET", env.origin, true);
     }
     const { chain, finalUrl, error } = got;
     let res = got.res;
     rec.redirectChain = chain;
     rec.finalUrl = finalUrl;
+    if (got.left) {
+      // It leads to another host. A crawl never goes where the site sends it: the redirect is the whole answer.
+      // A subdomain that is part of this crawl is queued as an address of its own, under its own robots.txt.
+      rec.status = chain[0].status; rec.statusText = statusText(rec.status); rec.indexabilityStatus = "Redirected";
+      rec.responseMs = (got.firstAt ?? Date.now()) - t0; rec.headers = headerRecord(got.left.headers);
+      const ch = captchaUrl(finalUrl);
+      if (ch) { rec.challenge = ch.vendor ? `${ch.kind}:${ch.vendor}` : ch.kind; rec.indexabilityStatus = "Bot check"; }
+      return { rec, raw, rendered: renderedHtml };
+    }
     if (!res) {
       rec.error = error;
       // A redirect whose destination failed still reports the redirect.
@@ -678,7 +687,7 @@ async function loadPage(url: string, env: PageEnv): Promise<{ rec: PageRecord; r
     if (bodyFailed(res.status, rec.contentType, body.buf.length, bodyErr) && !env.signal?.aborted) {
       await sleep(1500);
       t0 = Date.now();
-      const again = env.signal?.aborted ? null : await fetchFollowing(url, env.timeoutMs * 2, env.signal, env.userAgent, headers, "GET", env.origin);
+      const again = env.signal?.aborted ? null : await fetchFollowing(url, env.timeoutMs * 2, env.signal, env.userAgent, headers, "GET", env.origin, true);
       if (again && again.res && !again.chain.length) {
         res = again.res;
         rec.status = res.status; rec.statusText = statusText(res.status);
@@ -707,7 +716,7 @@ async function loadPage(url: string, env: PageEnv): Promise<{ rec: PageRecord; r
       const headers = [...res.headers];
       // On a parse thread when the caller has them: a page of a few megabytes takes about a second to read.
       const read = (html: string): Promise<Parsed> => env.parse
-        ? env.parse({ url, finalUrl, status: res.status, contentType: rec.contentType, html, headers, siteOrigin: env.origin, subdomains: env.subdomains, hosts: env.hosts, skipSelector: env.skipSelector })
+        ? env.parse({ url, finalUrl, status: res.status, contentType: rec.contentType, html, headers, siteOrigin: env.origin, subdomains: env.subdomains, skipSelector: env.skipSelector })
         : Promise.resolve(parsePage({ ...base, html }));
       let parsed = await read(raw);
       const rawWords = parsed.wordCount;
@@ -782,7 +791,7 @@ export function jsDiffOf(raw: ReturnType<typeof parsePage>, ren: ReturnType<type
 export async function crawlUrl(url: string, opts: Omit<CrawlOptions, "startUrl"> & { origin: string }): Promise<{ rec: PageRecord; raw: string | null; rendered: string | null }> {
   const cfg = opts.config ?? {};
   return loadPage(url, {
-    origin: opts.origin, isInternal: scopeTest(opts.origin, !!cfg.subdomains, cfg.hosts), subdomains: !!cfg.subdomains, hosts: cfg.hosts, skipSelector: cfg.skipLinkSelector || undefined, parse: opts.parse, timeoutMs: opts.timeoutMs ?? 15_000, signal: opts.signal,
+    origin: opts.origin, isInternal: scopeTest(opts.origin, !!cfg.subdomains), subdomains: !!cfg.subdomains, skipSelector: cfg.skipLinkSelector || undefined, parse: opts.parse, timeoutMs: opts.timeoutMs ?? 15_000, signal: opts.signal,
     userAgent: opts.userAgent || CRAWLER_UA, extraHeaders: cfg.extraHeaders ?? {}, renderMode: opts.renderMode ?? "off",
     render: opts.render, renderBelowWords: opts.renderBelowWords ?? 100, extractors: cfg.extractors ?? [],
   });
@@ -854,7 +863,7 @@ export function paceOf(crawlDelayMs: number, maxRps = 5): { intervalMs: number; 
 export function pageEnvOf(origin: string, o: Pick<CrawlOptions, "config" | "parse" | "timeoutMs" | "signal" | "userAgent" | "cookiesFor" | "renderMode" | "render" | "renderBelowWords">): PageEnv {
   const cfg = o.config ?? {};
   return {
-    origin, isInternal: scopeTest(origin, !!cfg.subdomains, cfg.hosts), subdomains: !!cfg.subdomains, hosts: cfg.hosts, skipSelector: cfg.skipLinkSelector || undefined, parse: o.parse, timeoutMs: o.timeoutMs ?? 15_000, signal: o.signal, userAgent: o.userAgent || CRAWLER_UA,
+    origin, isInternal: scopeTest(origin, !!cfg.subdomains), subdomains: !!cfg.subdomains, skipSelector: cfg.skipLinkSelector || undefined, parse: o.parse, timeoutMs: o.timeoutMs ?? 15_000, signal: o.signal, userAgent: o.userAgent || CRAWLER_UA,
     extraHeaders: cfg.extraHeaders ?? {}, cookiesFor: o.cookiesFor, renderMode: o.renderMode ?? "off", render: o.render, renderBelowWords: o.renderBelowWords ?? 100,
     renderGate: o.renderMode === "auto" ? new RenderGate() : undefined,
     extractors: cfg.extractors ?? [],
@@ -1031,7 +1040,6 @@ export async function crawlSite(opts: CrawlOptions): Promise<{ pages: PageRecord
     : preClosed ? { origin: preClosed, requested: preClosed, redirected: false }
     : await resolveSiteOrigin(opts.startUrl);
   const origin = resolved.origin;
-  if (resolved.redirected) emit({ type: "moved", requested: resolved.requested, origin });
   if (resolved.redirected) emit({ type: "info", message: `${resolved.requested} serves from ${origin}; crawling that` });
   const startUrl = mode === "list" ? firstUrl : givenSitemap ? new URL("/", origin).href : new URL(new URL(opts.startUrl.includes("://") ? opts.startUrl : `https://${opts.startUrl}`).pathname, origin).href;
 
@@ -1073,7 +1081,7 @@ export async function crawlSite(opts: CrawlOptions): Promise<{ pages: PageRecord
   const step: PageStep = { env, gate, config: cfg, onChallenge: opts.onChallenge };
   const smart = opts.order === "smart" && mode !== "list";
   /*
-   * A subdomain or another domain of the site has a robots.txt of its own. It is read before the first address of
+   * A subdomain has a robots.txt of its own. It is read before the first address of
    * that host is queued, and a longer Crawl-delay there slows the whole crawl, which keeps one pace.
    */
   const mainHost = siteHost(origin) ?? "", hostRules = new Map<string, RobotsRules>([[mainHost, rules]]), asking = new Map<string, Promise<void>>();

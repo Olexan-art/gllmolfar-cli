@@ -51,7 +51,7 @@ const str = (description: string) => ({ type: "string", description }), int = (d
 const which = { site: str("Site, e.g. example.com. The newest crawl of it. Omit for the newest crawl of all"), crawl: int("Id of a saved crawl, from list_crawls") };
 const tool = (name: string, description: string, properties: Record<string, unknown> = {}, required: string[] = [], readOnlyHint = true) => ({ name, description, inputSchema: { type: "object", properties, required, additionalProperties: false }, annotations: { readOnlyHint, openWorldHint: !readOnlyHint } });
 export const TOOLS = [
-  tool("crawl_site", "Start reading a website. Returns at once; ask crawl_status until it is done. It obeys robots.txt and reads up to 5 pages a second. Only crawl a site the person asked about. For a site of many thousand pages use smart: it reads a part and estimates how many pages of each address pattern have a problem.", { url: str("Address of the site"), smart: { type: "boolean", description: "Read a part and find where the problems are" }, max_pages: int("Stop after this many pages"), subdomains: { type: "boolean", description: "Read blog.example.com and other subdomains too" }, also: str("Other domains of the same site, separated by commas; only ones the person named") }, ["url"], false),
+  tool("crawl_site", "Start reading a website. Returns at once; ask crawl_status until it is done. It obeys robots.txt and reads up to 5 pages a second. Only crawl a site the person asked about. For a site of many thousand pages use smart: it reads a part and estimates how many pages of each address pattern have a problem.", { url: str("Address of the site"), smart: { type: "boolean", description: "Read a part and find where the problems are" }, max_pages: int("Stop after this many pages"), subdomains: { type: "boolean", description: "Read blog.example.com and other subdomains too" } }, ["url"], false),
   tool("crawl_status", "Crawls running now: pages read, pages known, seconds left. An empty list means none is running."),
   tool("control_crawl", "Pause, resume or stop a running crawl. A stopped crawl keeps its pages and goes on when it is started again.", { action: { type: "string", enum: ["pause", "resume", "stop"] }, crawl: int("Id of the crawl; omit when one is running") }, ["action"], false),
   tool("list_crawls", "Saved crawls, newest first."),
@@ -68,7 +68,7 @@ export async function runTool(name: string, a: Record<string, any>): Promise<unk
   switch (name) {
     case "crawl_site": {
       const url = address(String(a.url ?? "")), busy = runs().find((r) => r.site === siteOf(url)); if (busy) return { already_running: busy };
-      const args = ["crawl", url, "--quiet", ...(a.smart ? ["--smart"] : []), ...(a.subdomains ? ["--subdomains"] : []), ...(a.also ? [`--also=${String(a.also)}`] : []), ...(Number(a.max_pages) > 0 ? ["--max", String(Math.floor(a.max_pages))] : [])];
+      const args = ["crawl", url, "--quiet", ...(a.smart ? ["--smart"] : []), ...(a.subdomains ? ["--subdomains"] : []), ...(Number(a.max_pages) > 0 ? ["--max", String(Math.floor(a.max_pages))] : [])];
       const r = await launch(args);
       if (r.state !== "ended") return { started: true, site: siteOf(url), ...(r.state === "slow" ? { note: "The site is slow to answer." } : {}), next: "crawl_status" };
       if (r.code) throw new Say(r.said || `The crawl ended with code ${r.code}.`);

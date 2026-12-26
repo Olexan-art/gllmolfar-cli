@@ -20,10 +20,11 @@ after(async () => { await s.close(); rmSync(HOME, { recursive: true, force: true
 
 test("--out, --fail-on and --quiet: a script gets a file, a code and silence", async () => {
   const home = mkdtempSync(join(tmpdir(), "gll-cli-")), file = join(home, "pages.csv");
-  const r = await run(["crawl", s.url, "--quiet", "--out", file, "--fail-on", "4xx,5xx", "--max", "20"], home);
+  const r = await run(["crawl", s.url, "--quiet", "--out", file, "--fail-on", "4xx,5xx"], home); // the whole site: which pages a limit leaves out depends on what answers first
   assert.equal(r.code, 2); assert.equal(r.out, ""); assert.match(r.err, /4xx: 1 page/); assert.doesNotMatch(r.err, /5xx/);
-  const rows = readFileSync(file, "utf8").trim().split("\r\n"); assert.match(rows[0]!, /^url,status,answer_ms,title/); assert.equal(rows.length, 21);
-  assert.equal((await run(["crawl", s.url, "--quiet", "--fresh", "--max", "3", "--fail-on", "5xx"], home)).code, 0);
+  const rows = readFileSync(file, "utf8").trim().split("\r\n"); assert.match(rows[0]!, /^url,status,answer_ms,title/); assert.equal(rows.length, 25);
+  assert.equal((await run(["crawl", s.url, "--quiet", "--fresh", "--max", "3", "--out", file, "--fail-on", "5xx"], home)).code, 0);
+  assert.equal(readFileSync(file, "utf8").trim().split("\r\n").length, 4, "--max holds");
   rmSync(home, { recursive: true, force: true });
 });
 test("stop keeps the pages, the same command goes on and asks no page twice; pause holds", async () => {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.4 (2026-12-26)
+
+- On npm: `npm i -g gllmolfar`. `gllmolfar update` and the hint for a server name this command too
+
 ## 0.1.3 (2026-12-26)
 
 - The HTML parser and all it needs are now inside the package, in fixed versions: `npm audit` finds nothing, and the installation no longer warns about an old package

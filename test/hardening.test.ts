@@ -97,7 +97,7 @@ test("--detach: returns when pages come, says why when they do not", async () =>
   const l = JSON.parse((await run(["status", "--json"], h)).out); assert.equal(l.length, 1); assert.ok(l[0].pages > 0); await run(["stop"], h);
   for (let i = 0; i < 40 && JSON.parse((await run(["status", "--json"], h)).out).length; i++) await new Promise((x) => setTimeout(x, 200));
   await s.close(); const bad = await run(["crawl", "http://127.0.0.1:9", "--detach"], h); assert.equal(bad.code, 1); assert.ok(bad.err.trim().length > 10, bad.err);
-  assert.ok(INSTALL.endsWith(`/v${VERSION}/gllmolfar-${VERSION}.tgz`));
+  assert.ok(INSTALL.endsWith(`gllmolfar@${VERSION}`));
 });
 test("a site cannot send the crawl to another domain: the redirect is noted, the other domain is not asked for a page", async () => {
   const real = web.fetch, addresses = dns.addresses, page = (...links: string[]) => `<title>T</title><h1>T</h1><p>${"word ".repeat(60)}</p>${links.map((l) => `<a href="${l}">x</a>`).join("")}`;

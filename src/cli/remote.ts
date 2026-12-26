@@ -1,7 +1,7 @@
 /** `--on user@server`: the same command on another computer, over the SSH that is already there. */
 import { spawn, spawnSync } from "node:child_process";
 import { dim, green } from "./term.js";
-import { REPO_URL, VERSION } from "../crawl/ua.js";
+import { VERSION } from "../crawl/ua.js";
 import { Say } from "./store.js";
 
 const q = (s: string) => (/^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`);
@@ -14,7 +14,7 @@ export const hostOf = (on: string) => on.replace(/^.*@/, "");
 /** The command as the server's own login shell runs it, so a Node installed for one user is found. */
 export const remoteCommand = (args: string[]): string => `\${SHELL:-/bin/sh} -lc ${q(["gllmolfar", ...args].map(q).join(" "))}`;
 /** The same version there as here, so both know the same commands. */
-export const INSTALL = `npm install -g ${REPO_URL}/releases/download/v${VERSION}/gllmolfar-${VERSION}.tgz`;
+export const INSTALL = `npm install -g gllmolfar@${VERSION}`;
 /** The arguments as typed, without --on and its value. */
 export function without(argv: string[]): string[] {
   const out: string[] = [];

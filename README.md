@@ -34,7 +34,7 @@ The first run asks what you need and installs only that.
 - "I deployed the fixes. Prove they are gone."
 
 > **Need more?** [GLLmolfar Desktop](https://www.getlooploop.com/gllmolfar) adds JavaScript rendering (SPAs), Google Search Console, a Change Board and deeper analytical models.
-> Its next version opens the same `.recpack` crawl file, so nothing has to be crawled twice.
+> It opens the same `.recpack` crawl file, so nothing has to be crawled twice.
 
 <img alt="A crawl of 500 pages of getlooploop.com from start to finish: every pixel is a page, every block of columns is a section" src="https://raw.githubusercontent.com/Olexan-art/gllmolfar-cli/main/docs/crawl.gif">
 

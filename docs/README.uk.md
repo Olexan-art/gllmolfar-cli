@@ -29,7 +29,7 @@ gllmolfar
 - «Я виклав виправлення. Доведи, що помилок більше немає.»
 
 > **Потрібно більше?** [GLLmolfar Desktop](https://www.getlooploop.com/gllmolfar) додає рендеринг JavaScript (SPA), Google Search Console, дошку змін і глибші аналітичні моделі.
-> Його наступна версія відкриває той самий файл скану `.recpack`, тож сканувати двічі не доведеться.
+> Він відкриває той самий файл скану `.recpack`, тож сканувати двічі не доведеться.
 
 <img alt="Скан 500 сторінок getlooploop.com від початку до кінця: кожен піксель це сторінка, кожен блок колонок це розділ" src="https://raw.githubusercontent.com/Olexan-art/gllmolfar-cli/main/docs/crawl.gif">
 

@@ -4,6 +4,7 @@ import { extname } from "node:path";
 import type { PageRecord } from "../crawl/record.js";
 import { bar, blue, cut, dim, green, link, num, padL, padR, plain, plural, red, secs, size, yellow } from "./term.js";
 import { BROKEN, CHECKS, checkOf, detail, findAll, realPairs, scoreParts, sectioner, siteScore, mainHost, atLimit, unchecked, type Found } from "./checks.js";
+import { isVariant } from "../crawl/variants.js";
 import { siteHost } from "../crawl/lib/sameSite.js";
 import { previous, readPages as pagesOf, readTopics, Say, sizeOf, type Meta } from "./store.js";
 
@@ -53,11 +54,17 @@ export function scope(m: Meta): string | null {
   return null;
 }
 
+/** Addresses with parameters the crawl did not ask for, by pattern: the pages it read there name the address without them. */
+export const leftOutData = (m: Meta) => ({ addresses: m.summary?.variantsLeftOut ?? 0, patterns: (m.summary?.variants ?? []).map((v) => ({ pattern: v.pattern.replace(/^www[.]/, "").startsWith(m.site + "/") ? v.pattern.replace(/^[^/]+/, "") : v.pattern, read: v.read, left_out: v.skipped })) });
+export const leftOutLine = (m: Meta) => `${plural(leftOutData(m).addresses, "address", "addresses")} with parameters left out: such pages name the address without them as the main one`;
+/** Whether a crawl may have left this address out so. */
+export const leftOut = (m: Meta, url: string) => !!m.summary?.variants?.length && isVariant(url);
+
 export function errorsData(m: Meta) {
   const pages = readPages(m.id), a = readTopics(m.id), found = findAll(pages, m, a), sec = sectioner(pages);
   const row = (c: { key: string; what: string; first: boolean; note?: string }) => { const l = found.get(c.key)!; return { check: c.key, what: c.what, pages: l.length, fix: c.first ? "first" : "later", mostly: mostly(l, sec), ...(c.key === "js" && l.length ? { note: JS_NOTE.join(" ") } : {}) }; };
   const all = [row(BROKEN), ...CHECKS.map(row)], { score, taken, ceiling } = scoreParts(found, pages.length, !!unchecked("orphans", m)), one = (n: number) => +n.toFixed(1);
-  return { crawl: m.id, site: m.site, date: m.startedAt, pages: pages.length, scope: scope(m), score, score_taken: { critical: one(taken.critical), speed: one(taken.speed), content: one(taken.content), technical: one(taken.technical) }, score_ceiling: one(ceiling), embeddings: !!a, checks: all.filter((c) => c.pages || c.check === "broken"), found, records: pages };
+  return { crawl: m.id, site: m.site, date: m.startedAt, pages: pages.length, scope: scope(m), ...(m.summary?.variants?.length ? { left_out_parameters: leftOutData(m) } : {}), score, score_taken: { critical: one(taken.critical), speed: one(taken.speed), content: one(taken.content), technical: one(taken.technical) }, score_ceiling: one(ceiling), embeddings: !!a, checks: all.filter((c) => c.pages || c.check === "broken"), found, records: pages };
 }
 /** What a person sees: the score, and what took the rest. */
 function scoreLine(d: ReturnType<typeof errorsData>): string {
@@ -77,6 +84,7 @@ export function showErrors(m: Meta) {
   }
   if (rest.some((c) => c.check === "js")) L.push("", ...JS_NOTE.map((x) => `  ${dim(x)}`));
   if (d.scope) L.push("", `  ${dim(d.scope)}`);
+  if (d.left_out_parameters) L.push("", `  ${dim(leftOutLine(m))}`);
   const top = b.pages ? b : rest[0];
   L.push("", top ? next(`gllmolfar errors ${top.check}`, "shows the pages") : `  ${green("Nothing to fix was found.")}`);
   out(L);
@@ -92,7 +100,7 @@ export function errorPages(m: Meta, key: string) {
   else list.sort((a, b) => b.inlinks - a.inlinks);
   // a broken page is repaired on the pages that link to it, so those are named
   const from = new Map<string, string[]>();
-  if (key === "broken" || key === "redirects") { const want = new Set(list.map((p) => p.url)); for (const p of d.records) for (const u of p.internalOutlinks) if (want.has(u)) { const l = from.get(u) ?? []; if (l.length < 5 && !l.includes(p.url)) l.push(p.url); from.set(u, l); } }
+  if (key === "broken" || key === "redirects" || key === "gone") { const want = new Set(list.map((p) => p.url)); for (const p of d.records) for (const u of p.internalOutlinks) if (want.has(u)) { const l = from.get(u) ?? []; if (l.length < 5 && !l.includes(p.url)) l.push(p.url); from.set(u, l); } }
   return { check: c, scope: d.scope, total: list.length, ...(key === "js" && list.length ? { note: JS_NOTE.join(" ") } : {}), pages: list.map((p) => ({ url: p.url, detail: detail(key, p), links_in: p.inlinks, ...(from.has(p.url) ? { linked_from: from.get(p.url)! } : {}) })) };
 }
 export function showErrorPages(m: Meta, key: string, top: number, file?: string) {
@@ -122,7 +130,7 @@ export function sinceData(m: Meta, before?: Meta) {
   const rows = [BROKEN, ...CHECKS].filter((c) => c.key !== "twins" || (now.embeddings && was.embeddings)).map((c) => {
     const a = new Set(now.found.get(c.key)!.map((x) => x.url)), b = new Set(was.found.get(c.key)!.map((x) => x.url));
     // a page this crawl did not read is not a fixed page
-    const gone = [...b].filter((u) => !a.has(u)), fixed = gone.filter((u) => whole || read.has(u));
+    const gone = [...b].filter((u) => !a.has(u)), fixed = gone.filter((u) => (whole && !leftOut(m, u)) || read.has(u));
     return { check: c.key, what: c.what, new: [...a].filter((u) => !b.has(u)), fixed, still: [...a].filter((u) => b.has(u)).length, not_read: gone.length - fixed.length };
   });
   const old = new Set(was.records.map((x) => x.url));
@@ -130,7 +138,7 @@ export function sinceData(m: Meta, before?: Meta) {
   const part = [m, p].map((x) => !!unchecked("orphans", x)), partial = part.some(Boolean), both = now.embeddings && was.embeddings;
   const count = (d: { found: Found; records: PageRecord[] }) => siteScore(both ? d.found : new Map([...d.found].filter(([k]) => k !== "twins")), d.records.length, partial), a = count(was), b = count(now);
   const score = { before: a, now: b, change: b - a, sample: !!(now.scope || was.scope), left_out: [...(part[0] !== part[1] ? ["orphans", "deep"] : []), ...(now.embeddings !== was.embeddings ? ["twins"] : [])] };
-  return { now: m.id, before: p.id, before_date: p.startedAt, score, pages: read.size, pages_before: old.size, new_pages: [...read].filter((u) => !old.has(u)).length, gone_pages: whole ? [...old].filter((u) => !read.has(u)).length : null, checks: rows.filter((r) => r.new.length || r.fixed.length || r.still || r.not_read) };
+  return { now: m.id, before: p.id, before_date: p.startedAt, score, pages: read.size, pages_before: old.size, new_pages: [...read].filter((u) => !old.has(u)).length, gone_pages: whole ? [...old].filter((u) => !read.has(u) && !leftOut(m, u)).length : null, checks: rows.filter((r) => r.new.length || r.fixed.length || r.still || r.not_read) };
 }
 export function showSince(m: Meta, before?: Meta) {
   const d = sinceData(m, before), some = d.checks.some((c) => c.not_read);

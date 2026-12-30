@@ -1,6 +1,6 @@
 {
   "name": "gllmolfar",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Free, open-source CLI alternative to Screaming Frog for technical SEO and AI search (GEO) audits: no 500-URL cap, no account, no Java. Smart scan of large sites, internal PageRank, look-alike pages by local embeddings, MCP for agents.",
   "license": "Apache-2.0",
   "author": "Olexan-art",

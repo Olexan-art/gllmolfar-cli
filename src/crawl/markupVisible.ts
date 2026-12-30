@@ -10,6 +10,8 @@ type Obj = Record<string, unknown>;
 export interface VisibleInput {
   nodes: Obj[];
   bodyText: string;
+  /** All the text of the body, header, footer and author boxes included; the author is looked for here. Default: bodyText. */
+  pageText?: string;
   title: string;
   h1: string[];
   /** Absolute addresses the page links to. */
@@ -101,7 +103,7 @@ export function markupVsVisible(p: VisibleInput): string[] {
   // Author and dates of the article.
   if (art) {
     const author = nameOf(art.author).trim();
-    if (author.length >= 3 && !nbody().includes(" " + norm(author) + " ")) out.push("author");
+    if (author.length >= 3 && !nbody().includes(" " + norm(author) + " ") && !(p.pageText && (" " + norm(p.pageText) + " ").includes(" " + norm(author) + " "))) out.push("author");
     const day = (s: unknown) => (typeof s === "string" ? s.trim().slice(0, 10) : "");
     const dates = [day(art.datePublished), day(art.dateModified)].filter(Boolean);
     const times = p.times.map(day).filter(Boolean);

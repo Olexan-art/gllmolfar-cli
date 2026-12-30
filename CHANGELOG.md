@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.1 (2026-12-30)
+
+The score of a site may move after this update with nothing changed on the site: some of the rules below changed. `errors --since last` counts both crawls by the new rules.
+
+- Redirects count only when the site links to them. One that is only listed in a sitemap, or that nothing leads to, is no longer counted
+- A page that answers 410 was removed on purpose, so it is not a broken page, and `--fail-on 4xx` lets it pass. Links that still lead to such pages are a check of their own, `gone`, outside the score
+- One page under many parameters (`/item?source=1`, `?source=2`…) is not read again and again. When the first pages of such a group name the address without parameters as their canonical, the rest are left out and that address is read instead. Pages of a list are always read. The end of the crawl, `errors` and `--json` say how many addresses were left out, by pattern
+- Pages whose address ends in `/sitemap` are read. They were taken for sitemap files and skipped without a word
+- A sign-in or payment form with a CAPTCHA no longer slows down the whole crawl. A site that answers most pages with a CAPTCHA still does
+- In the saved crawl: an author named outside the main text counts as shown on the page, the menu of a closed button is not a broken reference, and repeated ids are found correctly
+
 ## 0.3.0 (2026-12-26)
 
 - A score from 0 to 100 at the top of `gllmolfar errors`, with what took the rest, and in `--json` and over MCP. The README says how it is counted. For a part of a site it says `Score (sample)`

@@ -234,7 +234,7 @@ export function parsePage(input: ParseInput): Omit<
     let t = ""; for (const c of n.children ?? []) t += textOf(c); return t;
   };
   const body = $("body").get(0);
-  const allWords = body ? words(textOf(body)) : 0;
+  const pageText = body ? textOf(body) : "", allWords = words(pageText);
   let chromeWords = 0;
   $("body").find("nav, header, footer, aside, [role=navigation], [role=banner], [role=contentinfo], [id*=cookie i], [class*=cookie i], [id*=consent i], [class*=consent i]").each((_, el) => {
     if ($(el).parents("nav, header, footer, aside").length) return;
@@ -285,7 +285,7 @@ export function parsePage(input: ParseInput): Omit<
   });
   // A service page (privacy, login, HTML sitemap…), which some content checks leave out (service.ts). what the
   // markup says that the page does not show (markupVisible.ts); only pages with typed markup are read.
-  const schemaMismatch = sd.nodes.length ? markupVsVisible({ nodes: sd.nodes, bodyText: text.bodyText, title, h1, links: [...internal, ...external],
+  const schemaMismatch = sd.nodes.length ? markupVsVisible({ nodes: sd.nodes, bodyText: text.bodyText, pageText, title, h1, links: [...internal, ...external],
     times: $("time[datetime]").map((_, el) => $(el).attr("datetime") || "").get().slice(0, 20) }) : [];
   const service = classifyService({ url: finalUrl, title, h1, hasPassword: $("input[type=password i]").length > 0, links: internal.size + external.size, words: text.wordCount });
 

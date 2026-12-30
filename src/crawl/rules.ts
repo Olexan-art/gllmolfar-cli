@@ -75,8 +75,10 @@ export { metaHas, metaNoindex, xRobotsHas, xRobotsNoindex, robotsDirective } fro
 export function isCrawlError(r: (RowLike & { challenge?: string | null; url?: string }) | null | undefined): boolean {
   if (!r || isCdnServiceUrl(r.url)) return false; // Cloudflare's own address: not a page of the site
   if (r.status === 0 || bodyUnread(r)) return true;
-  return r.status >= 400 && r.status !== 429 && !r.challenge;
+  return r.status >= 400 && r.status !== 429 && !isGone(r) && !r.challenge;
 }
+/** 410 Gone: the page was removed on purpose, and the site says so. No error; links that still lead to it are the finding. */
+export const isGone = (r: { status?: number | null; challenge?: string | null } | null | undefined): boolean => !!r && r.status === 410 && !r.challenge;
 
 export interface CrawlScope {
   /** URLs the crawl saved. */

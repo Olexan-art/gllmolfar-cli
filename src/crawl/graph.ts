@@ -57,7 +57,7 @@ export class LinkGraph {
     s.names.forEach((n, i) => this.ids.set(n, i));
     this.outs = s.outs.map((a) => Int32Array.from(a));
   }
-  private names(): string[] {
+  names(): readonly string[] {
     if (this.nameCount !== this.ids.size || !this.nameList) {
       const a = new Array<string>(this.ids.size);
       for (const [s, k] of this.ids) a[k] = s;

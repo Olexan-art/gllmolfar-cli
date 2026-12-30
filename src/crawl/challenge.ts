@@ -37,6 +37,27 @@ const WIDGET: Array<[RegExp, string]> = [
 ];
 const SENTENCE = /verify (?:that )?you(?:'re| are) (?:a )?human|are you a robot|i'?m not a robot|checking (?:if the site connection is secure|your browser)|unusual traffic from your (?:computer|network)|press (?:&|and) hold|complete the security check|enable javascript and cookies to continue|please solve (?:this|the) (?:captcha|puzzle)|підтвердіть, що ви не робот|potwierd[źz], że nie jeste[śs] robotem|vérifiez que vous (?:êtes|n'êtes pas)|demuestra que no eres un robot/i;
 
+/**
+ * A sign-in or payment page with a CAPTCHA in its form reads as a bot check - little text, few links - and each one was
+ * told to the site's pace as a "too many requests", so a few of them slowed the whole crawl down. Such a widget
+ * is the page's own unless most of the site answers with it: then it is a wall. A vendor's challenge page, a 403, 429 or
+ * 503 and a redirect to a check address are a wall from the first one.
+ */
+const OWN_WIDGET = /^captcha:(?:reCAPTCHA|hCaptcha|Turnstile)$/;
+const REFUSED = new Set([403, 429, 503]);
+export class CheckWatch {
+  private last: boolean[] = [];
+  /** One per page, in the order they are read. True: the site itself is checking us. */
+  wall(rec: { challenge?: string; status: number; redirectFinalStatus?: number }): boolean {
+    const own = !!rec.challenge && OWN_WIDGET.test(rec.challenge) && !REFUSED.has(rec.redirectFinalStatus ?? rec.status);
+    this.last.push(own); if (this.last.length > 20) this.last.shift();
+    if (!rec.challenge) return false;
+    if (!own) return true;
+    const n = this.last.filter(Boolean).length;
+    return n === this.last.length || (n >= 3 && n * 2 >= this.last.length);
+  }
+}
+
 /** What blocks this page, or null. `words` is the visible word count of the parsed page. */
 export function detectChallenge(html: string, headers: Headers | Record<string, string> | null, words: number): Challenge | null {
   const h = (k: string) => (!headers ? "" : headers instanceof Headers ? headers.get(k) ?? "" : (headers as Record<string, string>)[k] ?? "");

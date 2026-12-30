@@ -5,6 +5,7 @@ import { ParsePool } from "../crawl/parsePool.js";
 import type { PageRecord } from "../crawl/record.js";
 import { siteHost } from "../crawl/lib/sameSite.js";
 import { atLimit, BROKEN, CHECKS, checkOf, findAll, isBroken, sectioner, unchecked } from "./checks.js";
+import { leftOut } from "./reports.js";
 import { at, metas, readPages, readTopics, Say, writeSafe, type Meta } from "./store.js";
 
 export const COLS = ["found", "inflight", "shipped", "proven"] as const;
@@ -27,7 +28,7 @@ export interface Board { site: string; crawl: number; tasks: Task[]; counts: Rec
 const AUTO = ["broken", ...CHECKS.filter((c) => c.first).map((c) => c.key), "redirects", "insecure", "schema"];
 const TITLES: Record<string, string> = {
   broken: "Fix broken pages", captcha: "Let the crawler past the bot check", notitle: "Give the pages a title", sametitle: "Give each page its own title", copies: "Same text on several pages", noh1: "Add a main heading (H1)", slow: "Answer faster than 1 s",
-  twins: "Merge or part look-alike pages", redirects: "Link to the final address", insecure: "Replace http:// links", closed: "Check what is left out of search", nofollow: "Drop nofollow inside the site", orphans: "Link to orphan pages", sitemap: "Add pages to the sitemap",
+  twins: "Merge or part look-alike pages", redirects: "Link to the final address", gone: "Drop links to removed pages", insecure: "Replace http:// links", closed: "Check what is left out of search", nofollow: "Drop nofollow inside the site", orphans: "Link to orphan pages", sitemap: "Add pages to the sitemap",
   schema: "Fill in the schema", nodesc: "Write descriptions", samedesc: "Give each page its description", js: "Send the text without JavaScript", thin: "Say more on thin pages", deep: "Bring deep pages closer", limited: "Too many requests (429)",
 };
 const now = () => new Date().toISOString();
@@ -67,7 +68,7 @@ export function sync(b: Board, m: Meta, pages: PageRecord[]): void {
     if (t.col === "proven") { if (!wrong.length) continue; t.col = "found"; t.urls = wrong; t.left = [...wrong]; delete t.after; t.before = t.check === "slow" ? median(wrong.map((u) => read.get(u)!.responseMs)) : undefined; say(t, `Came back in crawl ${m.id}`); }
     else {
       // a page this crawl did not read, or that gave no page, is not a fixed page
-      const unsure = t.left.filter((u) => !is.has(u) && (read.has(u) ? !clean(t.check!, read.get(u)!) : !whole)), left = [...wrong, ...unsure];
+      const unsure = t.left.filter((u) => !is.has(u) && (read.has(u) ? !clean(t.check!, read.get(u)!) : !whole || leftOut(m, u))), left = [...wrong, ...unsure];
       if (!left.length) { prove(t, `crawl ${m.id}`, median(t.urls.map((u) => read.get(u)?.responseMs ?? 0))); }
       else { const old = new Set(t.urls); t.urls = [...t.urls, ...left.filter((u) => !old.has(u))]; t.left = left; if (t.col === "shipped") say(t, `Crawl ${m.id} still sees ${left.length}`); }
     }
@@ -110,8 +111,10 @@ export async function recheck(t: Task, before: PageRecord[], m: Meta, o: { order
   const why = cannot(t); if (why) throw new Say(why, t.check ? `gllmolfar crawl ${m.asked.url}` : undefined);
   const key = t.check!, ask = new Set(t.left.length ? t.left : t.urls), list = [...(o.order ?? []).filter((u) => ask.has(u)), ...[...ask].filter((u) => !o.order?.includes(u))], hosts = new Map<string, string[]>(), got = new Map<string, PageRecord>(), pool = new ParsePool();
   for (const u of list) { const h = new URL(u).origin, l = hosts.get(h); if (l) l.push(u); else hosts.set(h, [u]); }
+  // the links to a page are known from the crawl, not from reading the page alone
+  const old = new Map(before.map((p) => [p.url, p])), placed = (p: PageRecord): PageRecord => { const q = old.get(p.url); return q ? { ...p, inlinks: q.inlinks, uniqueInlinks: q.uniqueInlinks, depth: q.depth, pagerank: q.pagerank, inSitemap: q.inSitemap } : p; };
   // faults that are a likeness between pages show only when all are read
-  const alone = !["sametitle", "samedesc", "copies"].includes(key), wrongAlone = (p: PageRecord) => findAll([p], m, null).get(key)!.length > 0;
+  const alone = !["sametitle", "samedesc", "copies"].includes(key), wrongAlone = (p: PageRecord) => findAll([placed(p)], m, null).get(key)!.length > 0;
   try {
     // host by host: each has a robots.txt of its own
     for (const l of hosts.values()) {
@@ -119,7 +122,7 @@ export async function recheck(t: Task, before: PageRecord[], m: Meta, o: { order
       await crawlSite({ startUrl: l[0]!, mode: "list", listUrls: l, maxPages: l.length, concurrency: 4, maxRps: 5, respectRobots: true, parse: pool.parse, signal: o.signal, onEvent: (e) => { if (e.type === "page") { got.set(e.page.url, e.page); o.on?.(e.page, alone ? clean(key, e.page) && !wrongAlone(e.page) : null, Math.min(got.size, list.length), list.length); } } });
     }
   } finally { await pool.close(); }
-  const old = new Map(before.map((p) => [p.url, p])); for (const [u, p] of got) { const q = old.get(u); old.set(u, q ? { ...p, inlinks: q.inlinks, uniqueInlinks: q.uniqueInlinks, depth: q.depth, pagerank: q.pagerank, inSitemap: q.inSitemap } : p); }
+  for (const [u, p] of got) old.set(u, placed(p));
   const wrong = new Set(findAll([...old.values()], m, null).get(key)!.map((p) => p.url)), left = list.filter((u) => { const p = got.get(u); return !p || !clean(key, p) || wrong.has(u); });
   return { fixed: list.length - left.length, left, ms: median([...got.values()].map((p) => p.responseMs)), unread: list.filter((u) => !got.has(u)).length };
 }

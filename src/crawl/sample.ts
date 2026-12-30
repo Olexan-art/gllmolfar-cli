@@ -5,7 +5,7 @@
  * Pure: no I/O. The frontier holds a SmartPool instead of its FIFO; the crawl tells it each page's verdict (feedback).
  */
 import type { PageRecord } from "./record.js";
-import { langTextKey } from "./rules.js";
+import { isGone, langTextKey } from "./rules.js";
 import { urlLang } from "./locales.js";
 
 export type PoolItem = { url: string; depth: number };
@@ -81,6 +81,7 @@ export function sameAddress(a: string, b: string): boolean {
 }
 export function problemOf(rec: Pick<PageRecord, "url" | "finalUrl" | "status" | "redirectChain" | "isHtml" | "indexable" | "canonical" | "title" | "h1" | "wordCount" | "challenge"> & { lang?: string }, titles: Map<string, string>): boolean {
   if (rec.challenge) return false; // A bot check says nothing of the page
+  if (isGone(rec)) return false; // Removed on purpose
   if (rec.status === 0 || rec.status >= 400) return true;
   if (rec.redirectChain.length || (rec.status >= 300 && rec.status < 400)) return true;
   if (!rec.isHtml) return false;

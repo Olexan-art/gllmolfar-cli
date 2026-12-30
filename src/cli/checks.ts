@@ -1,7 +1,7 @@
 /** What is wrong with a site, page by page. One list for the screen, --json, --fail-on, the agent and the comparison. */
 import type { PageRecord } from "../crawl/record.js";
 import { endless } from "../crawl/crawl.js";
-import { bodyUnread, langTextKey } from "../crawl/rules.js";
+import { bodyUnread, isGone, langTextKey } from "../crawl/rules.js";
 import { isCdnServiceUrl } from "../crawl/serviceUrl.js";
 import { urlLang } from "../crawl/locales.js";
 import { withoutTracking } from "../crawl/tracking.js";
@@ -23,7 +23,8 @@ export const CHECKS: Check[] = [
   { key: "noh1", what: "no main heading (H1)", first: true },
   { key: "slow", what: "answered slower than 1 s", first: true },
   { key: "twins", what: "say the same as another page", first: true, note: "needs embeddings" },
-  { key: "redirects", what: "redirects", first: false },
+  { key: "redirects", what: "redirects the site links to", first: false },
+  { key: "gone", what: "links to removed pages (410)", first: false },
   { key: "insecure", what: "link to http:// pages", first: false },
   { key: "closed", what: "left out of search (noindex, canonical)", first: false },
   { key: "nofollow", what: "internal links with nofollow", first: false },
@@ -40,7 +41,7 @@ export const checkOf = (key: string) => (key === "broken" ? BROKEN : CHECKS.find
 
 /** Redirects that never end in a page: a browser says ERR_TOO_MANY_REDIRECTS. Crawls saved before 0.2.2 say it in the first words too. */
 export const isLoop = (p: PageRecord) => endless(p);
-export const isBroken = (p: PageRecord) => !p.challenge && (p.status === 0 || isLoop(p) || bodyUnread(p) || (p.status >= 400 && p.status !== 429));
+export const isBroken = (p: PageRecord) => !p.challenge && (p.status === 0 || isLoop(p) || bodyUnread(p) || (p.status >= 400 && p.status !== 429 && !isGone(p)));
 const ok = (p: PageRecord) => p.status === 200 && p.isHtml && !p.challenge && !bodyUnread(p);
 const lang = (p: PageRecord) => urlLang(p.url) || (p.lang || "").slice(0, 2).toLowerCase();
 
@@ -83,6 +84,8 @@ export function findAll(all: PageRecord[], meta: Pick<Meta, "summary" | "state">
   const groups = (key: (p: PageRecord) => string) => { const m = new Map<string, PageRecord[]>(); for (const p of open) { const k = key(p); if (k) { const g = m.get(k); if (g) g.push(p); else m.set(k, [p]); } } return [...m.values()].filter((g) => g.length > 1).flat(); };
   const has = (k: string) => !unchecked(k, meta);
   const twin = new Set(realPairs(analysis, pages).flatMap((x) => [x.a, x.b]));
+  // a redirect nothing links to does its work; a crawl cut off before its links were counted cannot tell
+  const linked = (p: PageRecord) => p.inlinks > 0 || !counted, counted = all.some((p) => p.inlinks > 0);
   const upgrade = (p: PageRecord) => p.url.replace(/^http:/, "https:") === p.finalUrl;
   const f: Record<string, PageRecord[]> = {
     broken: pages.filter(isBroken),
@@ -95,7 +98,8 @@ export function findAll(all: PageRecord[], meta: Pick<Meta, "summary" | "state">
     noh1: open.filter((p) => !p.h1.length && !p.jsShell),
     slow: pages.filter((p) => p.responseMs > 1000),
     twins: pages.filter((p) => twin.has(p.url)),
-    redirects: pages.filter((p) => (p.redirectChain.length > 0 || (p.status >= 300 && p.status < 400)) && !upgrade(p) && !isLoop(p)),
+    redirects: pages.filter((p) => (p.redirectChain.length > 0 || (p.status >= 300 && p.status < 400)) && !upgrade(p) && !isLoop(p) && linked(p)),
+    gone: pages.filter((p) => isGone(p) && p.inlinks > 0),
     insecure: good.filter((p) => p.insecureOutlinks > 0),
     closed: good.filter((p) => !p.indexable),
     nofollow: good.filter((p) => p.nofollowOutlinks > 0),
@@ -145,6 +149,7 @@ export function detail(key: string, p: PageRecord): string {
     case "sametitle": return p.title;
     case "samedesc": return p.metaDescription;
     case "redirects": return `${p.redirectChain[0]?.status ?? p.status}, goes to ${p.finalUrl}`;
+    case "gone": return `${p.inlinks} ${p.inlinks === 1 ? "link" : "links"}`;
     case "closed": return p.indexabilityStatus;
     case "insecure": return `${p.insecureOutlinks} links`;
     case "nofollow": return `${p.nofollowOutlinks} links`;

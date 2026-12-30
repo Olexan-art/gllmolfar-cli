@@ -28,6 +28,7 @@ test("the board: cards from the crawl, a reading that proves nothing, one that p
   assert.equal((await board("take", t.id.toLowerCase(), "claude")).step, "inflight"); assert.equal((await board("move", t.id)).step, "shipped"); assert.equal((await run(["board", "move", t.id])).code, 1);
   let r = await board("recheck", t.id); assert.equal(r.step, "shipped"); assert.equal(r.still_wrong, 4);
   o.badEvery = 0; r = await board("recheck", t.id); assert.equal(r.still_wrong, 1, "/gone is still not there"); assert.equal(r.step, "shipped"); assert.equal(r.owner, "claude");
+  const moved = b.tasks.find((x: any) => x.check === "redirects"); assert.equal((await board("recheck", moved.id)).still_wrong, 1, "a page read alone keeps the links the crawl counted");
   const same = b.tasks.find((x: any) => x.check === "sametitle"); r = await board("recheck", same.id); assert.equal(r.still_wrong, 2, "a likeness of two pages is seen by both");
   assert.equal((await run(["crawl", s.url, "--quiet"])).code, 0); b = await board(); assert.equal(b.crawl, 2); assert.equal(b.tasks.find((x: any) => x.id === t.id).still_wrong, 1);
   o.found = true; r = await board("recheck", t.id); assert.equal(r.step, "proven"); assert.equal(r.still_wrong, 0); assert.match(r.last.what, /all 4 clean/);

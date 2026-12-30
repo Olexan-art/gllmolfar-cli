@@ -107,7 +107,7 @@ export function a11yOf($: cheerio.CheerioAPI): A11y {
   const referenced = new Set<string>();
   $("label[for]").each((_, el) => { const v = ($(el).attr("for") || "").trim(); if (v) referenced.add(v); });
   $("[aria-labelledby], [aria-describedby], [aria-controls], [aria-owns], [aria-activedescendant]").each((_, el) => {
-    for (const a of ["aria-labelledby", "aria-describedby", "aria-controls", "aria-owns", "aria-activedescendant"]) for (const id of ($(el).attr(a) || "").split(/s+/)) if (id) referenced.add(id);
+    for (const a of ["aria-labelledby", "aria-describedby", "aria-controls", "aria-owns", "aria-activedescendant"]) for (const id of ($(el).attr(a) || "").split(/\s+/)) if (id) referenced.add(id);
   });
   $("a[href^=\"#\"]").each((_, el) => { const v = ($(el).attr("href") || "").slice(1); if (v) { try { referenced.add(decodeURIComponent(v)); } catch { referenced.add(v); } } });
   for (const [id, n] of ids) if (n > 1 && referenced.has(id)) add("dupIds", `#${id.slice(0, 60)} ×${n}`);
@@ -130,6 +130,8 @@ export function a11yOf($: cheerio.CheerioAPI): A11y {
   $("[aria-labelledby], [aria-describedby], [aria-controls]").each((_, el) => {
     for (const attr of ["aria-labelledby", "aria-describedby", "aria-controls"]) {
       const v = $(el).attr(attr); if (!v) continue;
+      // A closed menu or an unselected tab may name a panel that is drawn only when it opens (axe allows it too)
+      if (attr === "aria-controls" && (/^false$/i.test($(el).attr("aria-expanded") || "") || /^false$/i.test($(el).attr("aria-selected") || ""))) continue;
       const gone = v.split(/\s+/).filter((id) => id && !ids.has(id));
       if (gone.length) add("aria", `${describe(el as El)} — ${attr}="${gone[0].slice(0, 30)}"`);
     }

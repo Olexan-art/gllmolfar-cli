@@ -199,6 +199,7 @@ test("rules (0.9.121 review): an error is 4xx, 5xx or no answer, without 429 and
   assert.equal(isCrawlError({ status: 429 }), false, "the site limiting the crawler: its own check");
   assert.equal(isCrawlError({ status: 403, challenge: "challenge:Cloudflare" }), false, "a bot check: its own check");
   assert.equal(isCrawlError({ status: 503, challenge: "captcha:reCAPTCHA" }), false);
+  assert.equal(isCrawlError({ status: 410 }), false, "410 Gone: removed on purpose");
   assert.equal(isCrawlError({ status: 404, url: "https://x.test/cdn-cgi/l/email-protection" }), false, "Cloudflare's own address");
   assert.equal(isCrawlError({ status: 404, url: "https://x.test/gone" }), true);
   assert.equal(isCrawlError({ status: 301 }), false);

@@ -16,7 +16,8 @@ import { pageRankSteps } from "./pagerank.js";
 import { LinkGraph } from "./graph.js";
 import { effectiveLimit } from "./limits.js";
 import { SitemapIndex } from "./sitemapIndex.js";
-import { captchaUrl, detectChallenge } from "./challenge.js";
+import { captchaUrl, CheckWatch, detectChallenge } from "./challenge.js";
+import { isVariant, landVariants, namesClean, VariantGate, withoutQuery, type VariantCount } from "./variants.js";
 import { AI_BOTS, robotsDecision } from "./ai.js";
 import { aiViewRecord } from "./aiview.js";
 import { extract, type ExtractRule } from "./custom.js";
@@ -225,6 +226,8 @@ export type CrawlEvent =
   | { type: "sitemap"; filesScanned: number; urlsFound: number }
   | { type: "external"; check: ExternalCheck; checked: number; queued: number }
   | { type: "excluded"; count: number }
+  /** Addresses with parameters left out because their pages name the page without them (variants.ts), so far. */
+  | { type: "variants"; count: number; patterns: VariantCount[] }
   /** Pages "auto" did not render because renders in their section added nothing (renderGate.ts). */
   /**
    * The smart sample as it goes, at most every 1.5 s: the patterns most expected to hold problem pages
@@ -406,6 +409,10 @@ export interface CrawlSummary {
   blockedByRobots: number;
   /** URLs skipped by include, exclude, query or depth settings. */
   excluded: number;
+  /** Addresses with parameters not asked for, by pattern: the ones read named the page without them. */
+  variants?: VariantCount[];
+  /** All of them; variants lists the 30 largest patterns. */
+  variantsLeftOut?: number;
   externalChecked: number;
   /** URLs listed in the site's XML sitemaps (with repeats across files). */
   sitemapUrls: number;
@@ -725,7 +732,7 @@ async function loadPage(url: string, env: PageEnv): Promise<{ rec: PageRecord; r
       const mode = env.render ? env.renderMode : "off";
       // What scrolling the rendered page found (lazy.ts), from whichever render ran last.
       let lazy: LazyScan | null = null;
-      if (mode === "all" || (mode === "auto" && rawWords < env.renderBelowWords && (!env.renderGate || env.renderGate.shouldRender(finalUrl)))) {
+      if (mode === "all" || (mode === "auto" && rawWords < env.renderBelowWords && !(isVariant(url) && namesClean(url, parsed.canonical)) && (!env.renderGate || env.renderGate.shouldRender(finalUrl)))) {
         const got = await env.render!(finalUrl).catch(() => null);
         const html = renderHtml(got);
         lazy = renderLazy(got) ?? lazy;
@@ -878,6 +885,8 @@ export interface PageStep {
   gate: HostGate;
   config: CrawlConfig;
   onChallenge?: CrawlOptions["onChallenge"];
+  /** Tells a CAPTCHA in a page's own form from a wall in front of the site. */
+  checks?: CheckWatch;
 }
 
 export interface LoadedPage { rec: PageRecord; raw: string | null; rendered: string | null }
@@ -941,7 +950,7 @@ export async function crawlPage(url: string, step: PageStep, hooks: PageHooks = 
   // Stop pressed while this page waited for the site's pace: it is neither fetched nor recorded.
   if (signal?.aborted) { gate.release(); return null; }
   let out: CrawledPage = { rec: blankRecord(url), raw: null, rendered: null, redirect: null, links: [] };
-  let cut = false;
+  let cut = false, wall = true;
   try {
     let got = await loadPage(url, env);
     /*
@@ -960,8 +969,9 @@ export async function crawlPage(url: string, step: PageStep, hooks: PageHooks = 
       if (signal?.aborted) break;
       got = await loadPage(url, env);
     }
+    if (step.checks && !signal?.aborted) wall = step.checks.wall(got.rec);
     // A bot check, and a caller that can have a person pass it: wait for them, then ask again.
-    for (let attempt = 1; attempt <= 2 && got.rec.challenge && step.onChallenge && !signal?.aborted; attempt++) {
+    for (let attempt = 1; wall && attempt <= 2 && got.rec.challenge && step.onChallenge && !signal?.aborted; attempt++) {
       if ((await step.onChallenge(url, got.rec.challenge).catch(() => "skip" as const)) !== "retry") break;
       got = await loadPage(url, env);
     }
@@ -969,7 +979,8 @@ export async function crawlPage(url: string, step: PageStep, hooks: PageHooks = 
     out = { ...got, ...pageTargets(got.rec, step.config, env.isInternal) };
     hooks.held?.(out);
   } finally {
-    gate.release(out.rec.challenge ? 429 : out.rec.status); // A bot check slows the crawl down like a 429
+    // A bot check slows the crawl down like a 429; a page's own CAPTCHA says nothing about the pace (CheckWatch)
+    gate.release(!out.rec.challenge ? out.rec.status : wall ? 429 : undefined);
     if (!cut) hooks.released?.(out);
   }
   return out;
@@ -1082,7 +1093,7 @@ export async function crawlSite(opts: CrawlOptions): Promise<{ pages: PageRecord
 
   const env = pageEnvOf(origin, opts);
   const inScope = env.isInternal;
-  const step: PageStep = { env, gate, config: cfg, onChallenge: opts.onChallenge };
+  const step: PageStep = { env, gate, config: cfg, onChallenge: opts.onChallenge, checks: new CheckWatch() };
   const smart = opts.order === "smart" && mode !== "list";
   /*
    * A subdomain has a robots.txt of its own. It is read before the first address of
@@ -1161,6 +1172,58 @@ export async function crawlSite(opts: CrawlOptions): Promise<{ pages: PageRecord
     let w = 0; for (let i = 0; i < sitemapBuffer.length; i++) if (!leaveOut(sitemapBuffer[i])) sitemapBuffer[w++] = sitemapBuffer[i];
     sitemapBuffer.length = w;
   };
+  /*
+   * Addresses with parameters whose pages are the page without them (variants.ts). A list is read as given, and so
+   * are the start address and what the person added.
+   */
+  const variants = mode === "list" ? null : new VariantGate();
+  const leaveVariant = (u: string): boolean => !!variants?.any && !keepLang.has(normalizeUrl(u)) && variants.leaveOut(u);
+  /** Takes the closed patterns out of the queue; the page without parameters goes in instead. */
+  const dropVariants = () => {
+    if (!variants?.any) return;
+    const clean = new Map<number, Set<string>>();
+    frontier.drop((u, depth) => {
+      if (!leaveVariant(u)) return false;
+      const at = clean.get(depth); if (at) at.add(withoutQuery(u)!); else clean.set(depth, new Set([withoutQuery(u)!]));
+      if (perHostCap) { const h = hostOf(u); perHost.set(h, Math.max(0, (perHost.get(h) ?? 0) - 1)); }
+      return true;
+    });
+    if (mode !== "sitemap") for (const [depth, urls] of [...clean].sort((a, b) => a[0] - b[0])) enqueueShaped([...urls], depth, depth === 99 ? "sitemap" : "link");
+  };
+  /** A pattern opened again: its addresses go back, within the per-host cap. */
+  const reopenVariants = (urls: string[], depth: number) => {
+    for (const u of urls) {
+      const h = perHostCap ? hostOf(u) : "";
+      if (perHostCap && (perHost.get(h) ?? 0) >= perHostCap) { if (!skipped.has(u)) { skipped.add(u); excluded++; } continue; }
+      if (!frontier.requeue(u, depth)) continue;
+      if (perHostCap) perHost.set(h, (perHost.get(h) ?? 0) + 1);
+      const k = normalizeUrl(u); if (!sourceOf.has(k)) sourceOf.set(k, mode === "sitemap" ? "sitemap" : "link");
+    }
+  };
+  let variantsSent = 0, variantsAt = 0;
+  const sayVariants = (last = false) => {
+    // the last one always goes: pages in flight when a pattern closed are counted as read after it
+    if (!variants || (last ? !variants.skipped && !variantsSent : variants.skipped === variantsSent || Date.now() - variantsAt < 1000)) return;
+    variantsSent = variants.skipped; variantsAt = Date.now();
+    emit({ type: "variants", count: variantsSent, patterns: variants.summary().slice(0, 30) });
+  };
+  const learnVariant = (rec: PageRecord, depth: number) => {
+    const r = variants?.learn(rec);
+    if (r === "closed") dropVariants();
+    else if (r) reopenVariants(r, depth);
+    sayVariants();
+  };
+  /*
+   * Links a full queue refused. Variants taken out of it free their room, and without these a site whose first page
+   * links to many variants ended under its limit with ordinary pages never asked for. Read when the queue runs dry.
+   */
+  const TURNED_AWAY_MAX = Math.min(limit, 20_000), turnedAway = new Map<string, number>();
+  const takeTurnedAway = () => {
+    const by = new Map<number, string[]>();
+    let n = 0;
+    for (const [u, depth] of turnedAway) { if (++n > 500) break; turnedAway.delete(u); const at = by.get(depth); if (at) at.push(u); else by.set(depth, [u]); }
+    for (const [depth, urls] of [...by].sort((a, b) => a[0] - b[0])) enqueueShaped(urls, depth, depth === 99 ? "sitemap" : "link");
+  };
   const enqueueShaped = (all: string[], depth: number, source: PageRecord["source"]) => {
     const urls: string[] = [], later = new Map<Promise<void>, string[]>();
     for (const u of all) { const w = learnHost(u); if (!w) urls.push(u); else { const l = later.get(w); if (l) l.push(u); else later.set(w, [u]); } }
@@ -1168,8 +1231,9 @@ export async function crawlSite(opts: CrawlOptions): Promise<{ pages: PageRecord
     for (const [w, l] of later) { inFlight++; void w.then(() => enqueueShaped(l, depth, source)).finally(() => { inFlight--; }); }
     const ok: string[] = [], batch = new Map<string, number>();
     for (const u of urls) {
-      const s = shape(u);
+      let s = shape(u);
       if (s === null) { if (!skipped.has(u)) { skipped.add(u); excluded++; } continue; }
+      if (!frontier.known(s) && leaveVariant(s)) { if (mode === "sitemap") continue; s = shape(withoutQuery(s)!); if (s === null) continue; }
       if (leaveOut(s)) continue;
       if (perHostCap && !frontier.known(s)) {
         const h = hostOf(s), n = (perHost.get(h) ?? 0) + (batch.get(h) ?? 0);
@@ -1186,6 +1250,10 @@ export async function crawlSite(opts: CrawlOptions): Promise<{ pages: PageRecord
       const k = normalizeUrl(s); if (!sourceOf.has(k)) sourceOf.set(k, source);
       if (perHostCap) { const h = hostOf(s); perHost.set(h, (perHost.get(h) ?? 0) + 1); }
     });
+    if (variants && !smart && frontier.full) for (const s of ok) {
+      if (turnedAway.size >= TURNED_AWAY_MAX) break;
+      if (!frontier.known(s) && (turnedAway.size < TURNED_AWAY_MAX / 2 || !isVariant(s))) turnedAway.set(s, Math.min(depth, turnedAway.get(s) ?? depth));
+    }
   };
   const skipped = new Set<string>();
 
@@ -1347,6 +1415,7 @@ export async function crawlSite(opts: CrawlOptions): Promise<{ pages: PageRecord
         if (!startHeaders && source === "start") startHeaders = factHeaders(rec.headers);
         pages.push(rec);
         if (smart) smartLearn(rec); // What the page taught its pattern, and the live picture
+        learnVariant(rec, item.depth);
         emit({ type: "page", page: rec, crawled: pages.length, queued: frontier.queued, limit });
         if (excluded) emit({ type: "excluded", count: excluded });
         if (env.renderGate && env.renderGate.skipped !== renderSent) { renderSent = env.renderGate.skipped; emit({ type: "renderSkipped", count: renderSent, sections: env.renderGate.summary().slice(0, 30) }); }
@@ -1364,6 +1433,8 @@ export async function crawlSite(opts: CrawlOptions): Promise<{ pages: PageRecord
     const queued = frontier.claim(new Set(opts.resume.map((r) => normalizeUrl(r.url))));
     // all of them are known before any link is queued, or a link to a page further down the list would have it read again
     const read = opts.resume.filter((rec) => queued.delete(normalizeUrl(rec.url)) || frontier.adopt(rec.url));
+    // what they say of their parameters first, or links to variants left out before would be queued again
+    for (const rec of read) learnVariant(rec, rec.source === "sitemap" ? 99 : rec.depth ?? 1);
     for (const rec of read) {
       const k = normalizeUrl(rec.url);
       const depth = rec.source === "sitemap" ? 99 : rec.depth ?? 1;
@@ -1386,7 +1457,8 @@ export async function crawlSite(opts: CrawlOptions): Promise<{ pages: PageRecord
         frontier.addByHand(added);
       }
       if (control.paused) { await sleep(150); continue; }
-      if (frontier.queued === 0 && sitemapBuffer.length) {
+      if (frontier.queued === 0 && turnedAway.size && !frontier.full) takeTurnedAway();
+      else if (frontier.queued === 0 && sitemapBuffer.length) {
         enqueueShaped(sitemapBuffer.splice(0, 500), 99, "sitemap");
       } else if (smart && sitemapBuffer.length && frontier.room > 0) {
         // The smart crawl chooses among all it knows, so the sitemap's URLs join the links at once
@@ -1400,7 +1472,7 @@ export async function crawlSite(opts: CrawlOptions): Promise<{ pages: PageRecord
       }
       if (frontier.granted >= limit) return;
       // Link-only modes do not wait for the sitemap reference scan to supply URLs.
-      if ((!discovering || !useAsSource) && inFlight === 0 && frontier.queued === 0 && sitemapBuffer.length === 0) return;
+      if ((!discovering || !useAsSource) && inFlight === 0 && frontier.queued === 0 && sitemapBuffer.length === 0 && turnedAway.size === 0) return;
       await sleep(25);
     }
   });
@@ -1502,9 +1574,10 @@ export async function crawlSite(opts: CrawlOptions): Promise<{ pages: PageRecord
   }
 
   const finished = Date.now();
+  sayVariants(true);
   const summary: CrawlSummary = {
     origin, requested: resolved.requested, mode, limit, crawled: pages.length, timeoutMs, ...(retried.asked ? { retried } : {}),
-    leftInQueue: frontier.queued + sitemapBuffer.length, blockedByRobots: frontier.blockedCount, excluded, externalChecked: extChecked, sitemapUrls: sitemapUrls ? index.distinct() : 0, sitemapFiles: disc ? disc.filesScanned : sitemapFiles, sitemapFound, sitemapComplete, ...(sitemapFound ? { sitemapReadAt: new Date(sitemapReadAt).toISOString() } : {}), ...(sitemapTree ? { sitemapTree } : {}), siteFacts: siteFacts(pages, startUrl, startHeaders),
+    leftInQueue: frontier.queued + sitemapBuffer.length, blockedByRobots: frontier.blockedCount, excluded, ...(variants?.skipped ? { variants: variants.summary().slice(0, 30), variantsLeftOut: variants.skipped } : {}), externalChecked: extChecked, sitemapUrls: sitemapUrls ? index.distinct() : 0, sitemapFiles: disc ? disc.filesScanned : sitemapFiles, sitemapFound, sitemapComplete, ...(sitemapFound ? { sitemapReadAt: new Date(sitemapReadAt).toISOString() } : {}), ...(sitemapTree ? { sitemapTree } : {}), siteFacts: siteFacts(pages, startUrl, startHeaders),
     startedAt: new Date(started).toISOString(), finishedAt: new Date(finished).toISOString(),
     durationMs: finished - started, urlsPerSecond: pages.length / Math.max(0.001, (finished - started) / 1000),
     aborted: !!opts.signal?.aborted,
@@ -1536,7 +1609,7 @@ export async function finalizeGraphAsync(pages: GraphRecord[], startUrl: string,
 }
 
 /** What the graph reads of a page, and the fields it sets. */
-export type GraphRecord = Pick<PageRecord, "url" | "finalUrl" | "redirectChain" | "inlinks" | "uniqueInlinks" | "depth" | "linkScore" | "pagerank"> & { internalOutlinks?: readonly string[] };
+export type GraphRecord = Pick<PageRecord, "url" | "finalUrl" | "redirectChain" | "inlinks" | "uniqueInlinks" | "depth" | "linkScore" | "pagerank"> & { internalOutlinks?: readonly string[]; canonical?: string; status?: number };
 
 /**
  * The graph's passes, pausing (yield) every 256 pages of links, 4,096 of the rest and every PageRank round. the
@@ -1559,6 +1632,8 @@ function* graphSteps(pages: GraphRecord[], startUrl: string, given?: LinkGraph):
   for (let i = 0; i < n; i++) own[selfKey[i]] = i;
   const byKey = own.slice();
   for (let i = 0; i < n; i++) { const k = finalKey[i]; if (k >= 0 && byKey[k] === -1) byKey[k] = i; }
+  // A link to a variant left out of the crawl lands on the page without its parameters, its canonical
+  landVariants(pages, graph, byKey, (k, i) => { byKey[k] = i; own[k] = i; });
 
   const edges: Int32Array[] = new Array(n), prEdges: Int32Array[] = new Array(n);
   const inCount = new Int32Array(n), uniqueIn = new Int32Array(n), seen = new Int32Array(n).fill(-1);

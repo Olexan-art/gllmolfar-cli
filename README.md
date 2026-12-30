@@ -71,6 +71,8 @@ gllmolfar embed --view headings          # titles that do not say what the page 
 | content | 25 | 50% | notitle, sametitle, copies, noh1, twins |
 | technical | 20 | 50% | insecure, orphans, thin, nodesc; redirects, closed and deep count half, they are often on purpose |
 
+`redirects` counts the ones the site links to. A page that answers 410 was removed on purpose and is not broken; links that still lead to it are under `gone`, which takes nothing from the score.
+
 A smaller share takes proportionally less, and a page counts once in a group. The score is never higher than the share of pages that could be read. `twins` counts only after `gllmolfar topics`.
 
 When only a part of the site was read, it says `Score (sample)`. A smart scan reads more where the problems are, so its score is usually lower than the whole site would have. Compare a sample with a sample.
@@ -168,7 +170,7 @@ Each subdomain is read under its own robots.txt. Only robots.txt and sitemap fil
 
 ## How it behaves on a site
 
-It signs itself `GLLmolfar-CLI/0.3.0 (linux; user-initiated; +https://github.com/Olexan-art/gllmolfar-cli)`.
+It signs itself `GLLmolfar-CLI/0.3.1 (linux; user-initiated; +https://github.com/Olexan-art/gllmolfar-cli)`.
 
 | Rule | What it does |
 |---|---|
@@ -177,7 +179,8 @@ It signs itself `GLLmolfar-CLI/0.3.0 (linux; user-initiated; +https://github.com
 | 429 and 503 | Pauses for as long as `Retry-After` says, then goes slower |
 | A server that slows down | The pace drops, and comes back when the server does |
 | Usual pace | Up to 5 pages a second, 4 at a time; `--slow` is one page at a time |
-| CAPTCHA | Never passed around; marked as such |
+| CAPTCHA | Never passed around; marked as such. One in the site's own sign-in form does not slow the crawl, a site that answers most pages with one does |
+| Addresses with parameters | When the first pages of a group name the address without parameters as their canonical, the rest of the group is left out, and you are told how many. Pages of a list are always read |
 
 It does not run JavaScript: it reads the HTML the server sends. It does not work with sites in the .ru and .by domains.
 

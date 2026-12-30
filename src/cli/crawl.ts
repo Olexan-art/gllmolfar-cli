@@ -4,8 +4,8 @@ import { resolveSiteOrigin } from "../crawl/lib/resolveOrigin.js";
 import { CRAWLER_UA_TOKEN, VERSION } from "../crawl/ua.js";
 import { isRefusedUrl, REFUSED_TEXT } from "../crawl/zone.js";
 import { checkOf, CHECKS, findAll, isBroken, sectioner, siteScore, unchecked } from "./checks.js";
-import { JS_NOTE, next, pageRow, save, scope, smartTable, speakOf } from "./reports.js";
-import { ask, blue, choose, dim, green, interactive, Live, num, plural, red, span, yellow } from "./term.js";
+import { JS_NOTE, leftOutData, leftOutLine, next, pageRow, save, scope, smartTable, speakOf } from "./reports.js";
+import { ask, blue, choose, dim, green, interactive, Live, num, plain, plural, red, span, yellow } from "./term.js";
 import { endRun, hear, metas, nextId, readPages, runs, Say, Writer, writeRun, type Asked, type Meta, type Run } from "./store.js";
 import { Picture } from "./view.js";
 import { ParsePool } from "../crawl/parsePool.js";
@@ -46,7 +46,7 @@ const hitText = (h: Hit) => (h.score === undefined ? plural(h.pages!, "page") : 
 export function failures(limits: Limit[], m: Meta): { hits: Hit[]; skipped: Array<{ key: string; why: string }> } {
   if (!limits.length) return { hits: [], skipped: [] };
   const pages = readPages(m.id), found = findAll(pages, m, null);
-  const n = (k: string) => k === "4xx" ? pages.filter((p) => p.status >= 400 && p.status < 500 && p.status !== 429 && !p.challenge).length : k === "5xx" ? pages.filter((p) => (p.status >= 500 || p.status === 0) && !p.challenge).length
+  const n = (k: string) => k === "4xx" ? pages.filter((p) => p.status >= 400 && p.status < 500 && p.status !== 429 && p.status !== 410 && !p.challenge).length : k === "5xx" ? pages.filter((p) => (p.status >= 500 || p.status === 0) && !p.challenge).length
     : k === "noindex" ? pages.filter((p) => /noindex/i.test(p.indexabilityStatus)).length : found.get(k)!.length;
   return {
     hits: limits.flatMap((l): Hit[] => {
@@ -154,13 +154,18 @@ export async function crawl(a: Args): Promise<number> {
 
   if (a.out) save(a.out, readPages(meta.id).map(pageRow));
   const { hits, skipped } = failures(fail, meta), sec = sectioner(pages);
-  if (a.json) process.stdout.write(JSON.stringify({ crawl: meta.id, site: meta.site, state: meta.state, pages: meta.pages, broken: meta.broken, seconds: meta.spent, left_in_queue: summary.leftInQueue, sitemap_urls: summary.sitemapUrls, blocked_by_robots: summary.blockedByRobots, subdomains_not_read: [...subs], failed_on: hits, not_checked: skipped }) + "\n");
+  if (a.json) process.stdout.write(JSON.stringify({ crawl: meta.id, site: meta.site, state: meta.state, pages: meta.pages, broken: meta.broken, seconds: meta.spent, left_in_queue: summary.leftInQueue, sitemap_urls: summary.sitemapUrls, blocked_by_robots: summary.blockedByRobots, left_out_parameters: leftOutData(meta), subdomains_not_read: [...subs], failed_on: hits, not_checked: skipped }) + "\n");
   if (!quiet) {
     const took = span(meta.spent);
     say(stopped ? `\n  ${yellow("Stopped")} at ${plural(meta.pages, "page")}. The same command goes on from here.` : `\n  ${green("Done")} in ${took}. ${plural(meta.pages, "page")} read${summary.sitemapUrls ? dim(`, ${num(summary.sitemapUrls)} URLs in the sitemap`) : ""}`);
     if (summary.robots?.source === "none") say(dim("  The site has no robots.txt."));
     if (summary.robots?.source === "unreachable") say(yellow("  robots.txt could not be read, so its rules are not known."));
     if (summary.blockedByRobots) say(dim(`  ${plural(summary.blockedByRobots, "address", "addresses")} skipped: robots.txt closes them`));
+    if (summary.variants?.length) {
+      say(dim(`  ${leftOutLine(meta)}`)); const v = leftOutData(meta).patterns;
+      for (const x of v.slice(0, 3)) say(dim(`    ${plain(x.pattern)}   ${num(x.read)} read, ${num(x.left_out)} left out`));
+      if (v.length > 3) say(dim(`    and ${num(v.length - 3)} more patterns`));
+    }
     if (summary.challenged) say(yellow(`  ${plural(summary.challenged, "page")} answered with a bot check instead of the page. Those were not read`));
     const empty = pages.filter((p) => p.jsShell).length; if (empty) { say(); say(yellow(`  ${plural(empty, "page")} came empty.`)); for (const l of JS_NOTE) say(`  ${l}`); }
     const unread = pages.filter((p) => p.error?.startsWith("Page not read:")); if (unread.length) say(yellow(`  ${plural(unread.length, "page")} could not be read, e.g. ${unread[0]!.url}: ${unread[0]!.error!.slice(15)}`));

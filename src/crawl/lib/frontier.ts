@@ -206,8 +206,19 @@ export class CrawlFrontier {
    * Take queued URLs back out — a language version recognised after its URLs were queued. They stay seen, so a
    * later link to one is not queued again; the room they held is free.
    */
-  drop(test: (url: string) => boolean): number {
-    return this.queue.filter((it) => { if (!test(it.url)) return true; this.waiting?.delete(normalizeUrl(it.url)); return false; });
+  drop(test: (url: string, depth: number) => boolean): number {
+    return this.queue.filter((it) => { if (!test(it.url, it.depth)) return true; this.waiting?.delete(normalizeUrl(it.url)); return false; });
+  }
+
+  /** A URL left out before (seen, not waiting) goes into the queue after all, while the cap has room. */
+  requeue(url: string, depth: number): boolean {
+    if (this.atCap() || !this.opts.isUrlAllowed(url)) return false;
+    const k = normalizeUrl(url), item = { url, depth };
+    this.seenUrls.add(k);
+    if (!this.queue.push(item)) return false;
+    this.waiting?.set(k, item);
+    if (this.smart?.evicted) this.waiting?.delete(normalizeUrl(this.smart.evicted.url));
+    return true;
   }
 
   /** The queued URLs as they stand (up to max), without taking them. */
